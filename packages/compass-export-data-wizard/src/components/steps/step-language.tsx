@@ -50,28 +50,33 @@ const introStyles = css({
   marginBottom: spacing[400],
 });
 
-// RadioBox shrinks its content to whatever its intrinsic width is, so the
-// label and description wrap mid-word in the default layout. A min-width
-// keeps the cards a consistent size and stops the typography from
-// breaking.
+// RadioBox shrinks its content to whatever its intrinsic width is and lays
+// children out in an inline-row, so the label and description end up
+// side-by-side and the text overflows. A min-width keeps the card
+// consistent and a wrapping flex-column inside controls the stacking
+// regardless of what RadioBox does outside.
 const cardStyles = css({
-  minWidth: '200px',
+  minWidth: '240px',
+});
+
+const cardContentStyles = css({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: spacing[100],
+  width: '100%',
+  textAlign: 'left',
 });
 
 const labelStyles = css({
-  display: 'block',
   fontWeight: 600,
   fontSize: '15px',
   lineHeight: '20px',
-  whiteSpace: 'nowrap',
 });
 
 const descriptionStyles = css({
-  display: 'block',
   fontSize: '12px',
   lineHeight: '16px',
-  marginTop: spacing[100],
-  whiteSpace: 'nowrap',
   opacity: 0.7,
 });
 
@@ -108,8 +113,10 @@ export function UnconnectedStepLanguage({
             disabled={!option.language}
             checked={option.language === language}
           >
-            <span className={labelStyles}>{option.label}</span>
-            <span className={descriptionStyles}>{option.description}</span>
+            <div className={cardContentStyles}>
+              <span className={labelStyles}>{option.label}</span>
+              <span className={descriptionStyles}>{option.description}</span>
+            </div>
           </RadioBox>
         ))}
       </RadioBoxGroup>
