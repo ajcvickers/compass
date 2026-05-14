@@ -31,12 +31,12 @@ const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
   {
     value: 'placeholder-java',
     label: 'Java',
-    description: 'Coming soon · mongodb-driver-sync',
+    description: 'Coming soon',
   },
   {
     value: 'placeholder-python',
     label: 'Python',
-    description: 'Coming soon · PyMongo',
+    description: 'Coming soon',
   },
 ];
 
@@ -53,14 +53,15 @@ const introStyles = css({
 
 // RadioBox shrinks its content to whatever its intrinsic width is and lays
 // children out in an inline-row, so the label and description end up
-// side-by-side and the text overflows. A min-width keeps the card
-// consistent and a wrapping flex-column inside controls the stacking
-// regardless of what RadioBox does outside.
+// side-by-side and the text overflows.
 //
-// `flex: 0 0 auto` stops RadioBoxGroup from stretching the boxes to fill
-// the row — we want them packed tightly against the modal's left edge.
+// LeafyGreen's RadioBoxGroup adds flex-grow internally on items, so the
+// boxes stretch even with `flex: 0 0 auto` on a sibling className —
+// specificity loses. An explicit `width` wins regardless and pins all
+// three cards to the same compact size so they fit in one row inside the
+// default-size modal.
 const cardStyles = css({
-  minWidth: '210px',
+  width: '170px',
   flex: '0 0 auto',
 });
 

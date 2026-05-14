@@ -43,8 +43,7 @@ describe('StepLanguage', function () {
     expect(screen.getByText('C# / .NET')).to.exist;
     expect(screen.getByText('Java')).to.exist;
     expect(screen.getByText('Python')).to.exist;
-    expect(screen.getByText(/Coming soon · mongodb-driver-sync/)).to.exist;
-    expect(screen.getByText(/Coming soon · PyMongo/)).to.exist;
+    expect(screen.getAllByText('Coming soon').length).to.equal(2);
   });
 
   it('clicking a placeholder option does not change the selected language', function () {
