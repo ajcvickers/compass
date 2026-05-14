@@ -18,13 +18,13 @@ import {
 // gateway and the real .NET SDK for each fixture pipeline, asserting the
 // emitted C# compiles. Skipped entirely unless ENABLE_LLM_TESTS=1.
 //
-// LLM responses are cached on disk under .llm-cache/. The first run is
-// slow and costs gateway credits; subsequent runs are seconds and free.
-// Set MQLTEO_TEST_NOCACHE=1 to force fresh calls when iterating on
-// prompts.
+// LLM responses are cached on disk under .cache-llm/ (matches the root
+// .gitignore's .cache* pattern). The first run is slow and costs gateway
+// credits; subsequent runs are seconds and free. Set MQLTEO_TEST_NOCACHE=1
+// to force fresh calls when iterating on prompts.
 
 const ENABLED = process.env.ENABLE_LLM_TESTS === '1';
-const CACHE_DIR = path.resolve(__dirname, '..', '.llm-cache');
+const CACHE_DIR = path.resolve(__dirname, '..', '.cache-llm');
 
 (ENABLED ? describe : describe.skip)(
   'Export Data Wizard — LLM quality (integration)',
