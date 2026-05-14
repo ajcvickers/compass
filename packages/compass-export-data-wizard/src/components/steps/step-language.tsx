@@ -43,7 +43,8 @@ const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
 const groupStyles = css({
   display: 'flex',
   flexWrap: 'wrap',
-  gap: spacing[300],
+  justifyContent: 'flex-start',
+  gap: spacing[200],
 });
 
 const introStyles = css({
@@ -55,8 +56,12 @@ const introStyles = css({
 // side-by-side and the text overflows. A min-width keeps the card
 // consistent and a wrapping flex-column inside controls the stacking
 // regardless of what RadioBox does outside.
+//
+// `flex: 0 0 auto` stops RadioBoxGroup from stretching the boxes to fill
+// the row — we want them packed tightly against the modal's left edge.
 const cardStyles = css({
-  minWidth: '240px',
+  minWidth: '210px',
+  flex: '0 0 auto',
 });
 
 const cardContentStyles = css({
