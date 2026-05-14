@@ -20,31 +20,56 @@ const STYLE_OPTIONS: readonly StyleOption[] = [
   {
     value: 'bson',
     label: 'BsonDocument',
-    description:
-      'Untyped BSON expressions. Closest to the raw pipeline. No POCO needed.',
+    description: 'Untyped. No POCO needed.',
   },
   {
     value: 'builders',
     label: 'Builders<T>',
-    description:
-      'Typed fluent aggregate using Builders<Doc>.Filter, .Sort, .Group, etc.',
+    description: 'Typed fluent aggregate.',
   },
   {
     value: 'linq',
     label: 'LINQ',
-    description:
-      'collection.AsQueryable() + LINQ operators (.Where, .GroupBy).',
+    description: 'AsQueryable + .Where, .GroupBy.',
   },
 ];
 
 const groupStyles = css({
   display: 'flex',
   flexWrap: 'wrap',
+  justifyContent: 'flex-start',
   gap: spacing[200],
 });
 
 const introStyles = css({
-  marginBottom: spacing[300],
+  marginBottom: spacing[400],
+});
+
+// See language step for why we use explicit `width` instead of minWidth/flex.
+const cardStyles = css({
+  width: '170px',
+  flex: '0 0 auto',
+});
+
+const cardContentStyles = css({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: spacing[100],
+  width: '100%',
+  textAlign: 'left',
+});
+
+const labelStyles = css({
+  fontWeight: 600,
+  fontSize: '15px',
+  lineHeight: '20px',
+});
+
+const descriptionStyles = css({
+  fontSize: '12px',
+  lineHeight: '16px',
+  opacity: 0.7,
 });
 
 interface StepOptionsProps {
@@ -75,12 +100,14 @@ export function UnconnectedStepOptions({
         {STYLE_OPTIONS.map((option) => (
           <RadioBox
             key={option.value}
+            className={cardStyles}
             value={option.value}
             checked={option.value === style}
           >
-            <strong>{option.label}</strong>
-            <br />
-            {option.description}
+            <div className={cardContentStyles}>
+              <span className={labelStyles}>{option.label}</span>
+              <span className={descriptionStyles}>{option.description}</span>
+            </div>
           </RadioBox>
         ))}
       </RadioBoxGroup>
