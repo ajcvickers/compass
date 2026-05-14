@@ -1,0 +1,180 @@
+import type { CSharpStyle } from '@mongodb-js/compass-export-codegen';
+
+export interface PipelineFixture {
+  // Stable id used as the test name and the response-cache namespace.
+  id: string;
+  // Human-readable description of what the fixture exercises.
+  description: string;
+  // Raw MQL — what the user types into Compass's aggregations tab.
+  mql: string;
+  // Canonical-JSON form of the same pipeline. The translator feeds this in
+  // as the "source of truth" alongside the raw MQL.
+  normalizedPipelineJson: string;
+  // Operator tags for retrieval scoring. Matches the POC's `operators` array.
+  operators: string[];
+  // Which styles this fixture is expected to compile under. Subset of:
+  //   'bson' | 'builders' | 'linq'
+  // Some pipelines (e.g. $facet, $bucketAuto) the LINQ provider can't reach;
+  // mark them as skip-for-linq.
+  styles: readonly CSharpStyle[];
+}
+
+// Ported from MqlteoPoc.Tests/Cases/TestCases.cs. Starting with a
+// representative subset; expand as we tune the prompts.
+//
+// Each fixture is run through runCodegen against the real Atlas LLM and
+// the real .NET SDK. Success means the wrapped C# compiles against
+// MongoDB.Driver 3.x. Result equivalence (executing the C# against
+// sample_mflix and comparing to MQL output) is not asserted yet.
+export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
+  {
+    id: 'match-simple',
+    description: 'Single $match with $gte. Smallest typed-friendly case.',
+    mql: 'db.movies.aggregate([{ $match: { rated: "PG-13", year: { $gte: 1990 } } }, { $sort: { title: 1 } }, { $limit: 20 }])',
+    normalizedPipelineJson: JSON.stringify([
+      { $match: { rated: 'PG-13', year: { $gte: 1990 } } },
+      { $sort: { title: 1 } },
+      { $limit: 20 },
+    ]),
+    operators: ['$match', '$gte', '$sort', '$limit'],
+    styles: ['bson', 'builders', 'linq'],
+  },
+  {
+    id: 'group-count-by-rating',
+    description:
+      'The workhorse: $match → $group/$sum → $sort → $limit. Tests group accumulator + descending sort.',
+    mql: 'db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $group: { _id: "$rated", total: { $sum: 1 } } }, { $sort: { total: -1 } }, { $limit: 5 }])',
+    normalizedPipelineJson: JSON.stringify([
+      { $match: { year: { $gte: 2000 } } },
+      { $group: { _id: '$rated', total: { $sum: 1 } } },
+      { $sort: { total: -1 } },
+      { $limit: 5 },
+    ]),
+    operators: ['$match', '$gte', '$group', '$sum', '$sort', '$limit'],
+    styles: ['bson', 'builders', 'linq'],
+  },
+  {
+    id: 'unwind-genres',
+    description:
+      'Array $unwind into $group with $sum. Tests typed-list field access.',
+    mql: 'db.movies.aggregate([{ $unwind: "$genres" }, { $group: { _id: "$genres", n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 10 }])',
+    normalizedPipelineJson: JSON.stringify([
+      { $unwind: '$genres' },
+      { $group: { _id: '$genres', n: { $sum: 1 } } },
+      { $sort: { n: -1 } },
+      { $limit: 10 },
+    ]),
+    operators: ['$unwind', '$group', '$sum', '$sort', '$limit'],
+    styles: ['bson', 'builders', 'linq'],
+  },
+  {
+    id: 'lookup-comments',
+    description:
+      '$lookup with 4-string overload + $size on the result. LINQ provider can’t reach $size projection cleanly.',
+    mql: 'db.movies.aggregate([{ $match: { title: "The Godfather" } }, { $lookup: { from: "comments", localField: "_id", foreignField: "movie_id", as: "comments" } }, { $project: { _id: 0, title: 1, commentCount: { $size: "$comments" } } }])',
+    normalizedPipelineJson: JSON.stringify([
+      { $match: { title: 'The Godfather' } },
+      {
+        $lookup: {
+          from: 'comments',
+          localField: '_id',
+          foreignField: 'movie_id',
+          as: 'comments',
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          title: 1,
+          commentCount: { $size: '$comments' },
+        },
+      },
+    ]),
+    operators: ['$match', '$lookup', '$project', '$size'],
+    styles: ['bson', 'builders'],
+  },
+  {
+    id: 'project-runtime-hours',
+    description:
+      '$addFields + $divide arithmetic, then $project. Tests expression-operator emission.',
+    mql: 'db.movies.aggregate([{ $match: { runtime: { $gt: 0 } } }, { $addFields: { hours: { $divide: ["$runtime", 60] } } }, { $project: { _id: 0, title: 1, hours: 1 } }, { $sort: { title: 1 } }, { $limit: 10 }])',
+    normalizedPipelineJson: JSON.stringify([
+      { $match: { runtime: { $gt: 0 } } },
+      { $addFields: { hours: { $divide: ['$runtime', 60] } } },
+      { $project: { _id: 0, title: 1, hours: 1 } },
+      { $sort: { title: 1 } },
+      { $limit: 10 },
+    ]),
+    operators: ['$match', '$gt', '$addFields', '$divide', '$project'],
+    styles: ['bson', 'builders', 'linq'],
+  },
+  {
+    id: 'count-recent',
+    description: '$count produces a single-document result.',
+    mql: 'db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $count: "recent" }])',
+    normalizedPipelineJson: JSON.stringify([
+      { $match: { year: { $gte: 2000 } } },
+      { $count: 'recent' },
+    ]),
+    operators: ['$match', '$gte', '$count'],
+    styles: ['bson', 'builders', 'linq'],
+  },
+  {
+    id: 'sort-limit-imdb',
+    description:
+      'Dotted-path filter and sort ("imdb.rating") — exercises nested-class POCO inference.',
+    mql: 'db.movies.aggregate([{ $match: { "imdb.rating": { $gt: 0 } } }, { $sort: { "imdb.rating": -1, title: 1 } }, { $project: { _id: 0, title: 1, "imdb.rating": 1 } }, { $limit: 5 }])',
+    normalizedPipelineJson: JSON.stringify([
+      { $match: { 'imdb.rating': { $gt: 0 } } },
+      { $sort: { 'imdb.rating': -1, title: 1 } },
+      { $project: { _id: 0, title: 1, 'imdb.rating': 1 } },
+      { $limit: 5 },
+    ]),
+    operators: ['$match', '$gt', '$sort', '$project'],
+    styles: ['bson', 'builders', 'linq'],
+  },
+  {
+    id: 'facet-popular-and-genres',
+    description:
+      '$facet with two parallel sub-pipelines fed by a $lookup. LINQ can’t reach $facet.',
+    mql: 'db.movies.aggregate([{ $lookup: { from: "comments", localField: "_id", foreignField: "movie_id", as: "comments" } }, { $facet: { mostCommentedMovies: [{ $project: { _id: 0, title: 1, comment_count: { $size: "$comments" } } }, { $sort: { comment_count: -1 } }, { $limit: 5 }], mostCommentedGenre: [{ $unwind: "$genres" }, { $group: { _id: "$genres", totalComments: { $sum: { $size: "$comments" } } } }, { $sort: { totalComments: -1 } }, { $limit: 5 }] } }])',
+    normalizedPipelineJson: JSON.stringify([
+      {
+        $lookup: {
+          from: 'comments',
+          localField: '_id',
+          foreignField: 'movie_id',
+          as: 'comments',
+        },
+      },
+      {
+        $facet: {
+          mostCommentedMovies: [
+            {
+              $project: {
+                _id: 0,
+                title: 1,
+                comment_count: { $size: '$comments' },
+              },
+            },
+            { $sort: { comment_count: -1 } },
+            { $limit: 5 },
+          ],
+          mostCommentedGenre: [
+            { $unwind: '$genres' },
+            {
+              $group: {
+                _id: '$genres',
+                totalComments: { $sum: { $size: '$comments' } },
+              },
+            },
+            { $sort: { totalComments: -1 } },
+            { $limit: 5 },
+          ],
+        },
+      },
+    ]),
+    operators: ['$lookup', '$facet', '$unwind', '$group', '$sum', '$size'],
+    styles: ['bson', 'builders'],
+  },
+];
