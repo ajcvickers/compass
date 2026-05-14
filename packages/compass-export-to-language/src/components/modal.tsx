@@ -7,6 +7,7 @@ import {
   Code,
   Checkbox,
   Banner,
+  Button,
   spacing,
   FormFieldContainer,
   Panel,
@@ -22,6 +23,7 @@ import { usePreference } from 'compass-preferences-model/provider';
 import { prettify } from '@mongodb-js/compass-editor';
 import { closeModal } from '../stores';
 import { useConnectionInfoRef } from '@mongodb-js/compass-connections/provider';
+import { useLocalAppRegistry } from '@mongodb-js/compass-app-registry';
 
 type LanguageOption = {
   displayName: string;
@@ -95,6 +97,15 @@ const checkboxStyles = css({
   width: 'auto', // don't overflow and cause extra scrollbars
 });
 
+const wizardCtaStyles = css({
+  marginTop: spacing[400],
+  paddingTop: spacing[300],
+  borderTop: '1px solid rgba(0, 0, 0, 0.08)',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: spacing[200],
+});
+
 function stageCountForTelemetry(inputExpression: InputExpression) {
   if (!('aggregation' in inputExpression)) {
     return {};
@@ -117,6 +128,7 @@ const ExportToLanguageModal: React.FunctionComponent<
 > = ({ modalOpen, onModalClose, inputExpression, uri, namespace }) => {
   const track = useTelemetry();
   const connectionInfoRef = useConnectionInfoRef();
+  const localAppRegistry = useLocalAppRegistry();
   const [outputLanguage, setOutputLanguage] =
     useState<OutputLanguage>('python');
   const [includeImports, setIncludeImports] = useState<boolean>(false);
@@ -221,6 +233,14 @@ const ExportToLanguageModal: React.FunctionComponent<
   const prettyInput = useMemo(() => {
     return prettify(input, 'javascript-expression');
   }, [input]);
+
+  const openDataWizard = useCallback(() => {
+    localAppRegistry.emit('open-export-data-wizard', {
+      inputMql: input,
+      namespace,
+    });
+    onModalClose();
+  }, [localAppRegistry, input, namespace, onModalClose]);
 
   return (
     <InfoModal
@@ -327,6 +347,27 @@ const ExportToLanguageModal: React.FunctionComponent<
           bold={false}
         />
       )}
+
+      <div className={wizardCtaStyles}>
+        <Label htmlFor="export-data-wizard-button">
+          Want code that compiles?
+        </Label>
+        <div>
+          Try the <strong>Export Data Wizard</strong> — generates idiomatic,
+          typed code (POCO included) and compiles it on your machine before
+          showing it to you.
+        </div>
+        <div>
+          <Button
+            id="export-data-wizard-button"
+            data-testid="open-export-data-wizard"
+            variant="primaryOutline"
+            onClick={openDataWizard}
+          >
+            Open Export Data Wizard…
+          </Button>
+        </div>
+      </div>
     </InfoModal>
   );
 };
