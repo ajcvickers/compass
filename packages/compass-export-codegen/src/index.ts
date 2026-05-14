@@ -41,3 +41,18 @@ export type {
   RepairTier,
 } from './repair-loop';
 export { repairLoop } from './repair-loop';
+
+export type { WrapCSharpOptions } from './wrap-csharp';
+export { wrapCSharp } from './wrap-csharp';
+
+export type {
+  BsonTranspiler,
+  DeterministicTranspileOptions,
+} from './deterministic-transpile';
+export { deterministicTranspileBson } from './deterministic-transpile';
+
+export type {
+  TryDeterministicOptions,
+  TryDeterministicResult,
+} from './deterministic-path';
+export { tryDeterministicBson } from './deterministic-path';

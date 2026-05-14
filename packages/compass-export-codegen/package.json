@@ -48,6 +48,9 @@
     "test-ci": "npm run test-cov",
     "reformat": "npm run eslint . -- --fix && npm run prettier -- --write ."
   },
+  "dependencies": {
+    "bson-transpilers": "^3.3.5"
+  },
   "devDependencies": {
     "@mongodb-js/eslint-config-compass": "^1.4.22",
     "@mongodb-js/mocha-config-compass": "^1.8.0",
