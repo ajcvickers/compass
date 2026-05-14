@@ -1,0 +1,315 @@
+import type { CSharpStyle, FewShotExample } from './types';
+
+// Direct port of MqlteoPoc/Ai/Prompts.cs:PocoInferrerSystemPrompt.
+// The wording is load-bearing — the LLM relies on the explicit `[BsonElement]`
+// guidance to avoid a class of silent zero-result bugs when querying typed
+// collections. Don't reflow without re-running the few-shot corpus.
+export const POCO_INFERRER_SYSTEM_PROMPT = `You infer a single C# POCO class that represents one input document of the source collection
+for a MongoDB MQL aggregation pipeline.
+
+## Output contract
+Reply with EXACTLY ONE fenced \`\`\`csharp block containing one \`public class Doc\` definition.
+- No \`using\` directives, no namespace declaration.
+- Every property except the \`_id\` field MUST declare \`[BsonElement("<exact_mongo_field_name>")]\`
+  using the field name as it appears in the canonical-JSON pipeline (case-sensitive).
+  The MongoDB driver does NOT register a naming convention by default, so without this
+  attribute a property named \`Title\` is serialized as \`Title\`, not \`title\`, and queries
+  against a typed collection match zero documents.
+- The \`_id\` field uses \`[BsonId] public ObjectId Id { get; set; }\` (no \`[BsonElement]\`).
+  Include it unless the pipeline clearly excludes \`_id\`.
+- Add \`[BsonIgnoreExtraElements]\` on the class so unrelated mflix fields don't fail deserialization.
+
+## Type inference
+- Numeric context ($sum/$avg/$gt/$lt with a number literal) → \`double\` (or \`int\` if literal is integral).
+- Date context ($dateToString, comparison to ISODate, etc.) → \`DateTime\`.
+- Array context ($unwind target, $size, $arrayElemAt) → \`List<T>\` for an inferable T, else \`List<BsonDocument>\`.
+- Nested path like "a.b.c" → nested class \`A { B B { get; set; } }\` etc. Name nested classes after the path segments (PascalCase).
+  Nested classes follow the same rules: every property declares \`[BsonElement]\`, and the class carries \`[BsonIgnoreExtraElements]\`.
+- When uncertain, prefer \`BsonDocument\` over guessing a wrong shape.
+
+## Example
+
+MQL:
+\`\`\`js
+db.movies.aggregate([
+  { $match: { year: { $gte: 2000 } } },
+  { $group: { _id: "$rated", total: { $sum: 1 } } }
+])
+\`\`\`
+
+Output:
+\`\`\`csharp
+[BsonIgnoreExtraElements]
+public class Doc
+{
+    [BsonId] public ObjectId Id { get; set; }
+    [BsonElement("year")] public int Year { get; set; }
+    [BsonElement("rated")] public string Rated { get; set; } = "";
+}
+\`\`\`
+
+## Example 2 (with unwind and nested path)
+
+MQL:
+\`\`\`js
+db.movies.aggregate([{ $unwind: "$genres" }, { $sort: { "imdb.rating": -1 } }])
+\`\`\`
+
+Output:
+\`\`\`csharp
+[BsonIgnoreExtraElements]
+public class Doc
+{
+    [BsonId] public ObjectId Id { get; set; }
+    [BsonElement("genres")] public List<string> Genres { get; set; } = new();
+    [BsonElement("imdb")] public Imdb Imdb { get; set; } = new();
+}
+
+[BsonIgnoreExtraElements]
+public class Imdb
+{
+    [BsonElement("rating")] public double Rating { get; set; }
+}
+\`\`\``;
+
+const BSON_STYLE_BLOCK = `## Style: BsonDocument
+T = \`BsonDocument\`. Build each stage as \`new BsonDocument("$op", ...)\`.
+Final line should be: \`return collection.Aggregate<BsonDocument>(pipeline).ToList();\``;
+
+const BUILDERS_STYLE_BLOCK = `## Style: Builders<T>
+T = the supplied POCO \`Doc\`. Use the typed fluent aggregate API:
+\`collection.Aggregate().Match(Builders<Doc>.Filter...).Group(...).Sort(...).Limit(...)\`.
+
+**Always** express \`$match\` stages on POCO-modeled fields via
+\`Builders<Doc>.Filter.<Op>(d => d.Field, value)\` and \`$sort\` via
+\`Builders<Doc>.Sort.Ascending/Descending(d => d.Field)\`, even when later
+stages in the same pipeline have to fall back to \`.AppendStage<BsonDocument>(...)\`.
+Do NOT pre-build the entire pipeline as \`new BsonDocument("$match", ...)\` variables
+and then compose them — that is the Bson style.
+
+When a single stage cannot be expressed via Builders (or it's simpler not to),
+fall back to \`.AppendStage<BsonDocument>(new BsonDocument("$op", ...))\` for that
+one stage only. After \`$group\`, \`$lookup\`, \`$facet\`, \`$bucket\`, \`$unwind\`, etc.,
+downstream stages typically work in \`BsonDocument\` space — use
+\`Builders<BsonDocument>\` if you still need a typed sort/etc. there.
+Materialize with \`.ToList()\`.
+
+**\`$push\` and collection-returning accumulators.** For \`$push\` and similar
+accumulators that return an array of values, use an **anonymous-result** \`Group\`
+— NOT a \`BsonDocument\`-result \`Group\` wrapped around \`new BsonArray(g.Select(...))\`.
+The driver's expression-tree translator handles
+\`g.Select(x => x.Field).ToList()\` directly as a property of an anonymous result
+type, but throws \`ExpressionNotSupportedException\` on \`new BsonArray(g.Select(...))\`.
+Anonymous-property names like \`_id\` are valid C# identifiers and serialize to
+BSON with the same name. Idiom:
+
+    .Group(d => d.Rated, g => new {
+        _id = g.Key,
+        titles = g.Select(x => x.Title).ToList()
+    })
+    .ToList()
+    .Select(x => x.ToBsonDocument())
+    .ToList();`;
+
+const LINQ_STYLE_BLOCK = `## Style: LINQ (IQueryable)
+T = the supplied POCO \`Doc\`. Use \`collection.AsQueryable()\` and LINQ operators:
+\`.Where(...) .GroupBy(...) .Select(...) .OrderBy[Descending](...) .Take(...) .Skip(...) .SelectMany(...)\`.
+The driver's LINQ provider does not cover every aggregation operator (e.g. $facet, $function,
+$graphLookup, $unionWith, certain accumulators).
+
+When the pipeline is **mostly** LINQ-translatable but contains one unsupported operator, use
+\`AsQueryable()\` for the supported prefix, \`.ToList()\` to materialize, then finish client-side
+(or emit a \`// UNSUPPORTED: <reason>\` comment and approximate). This is the preferred shape —
+don't abandon LINQ just because one stage falls outside.
+
+When the pipeline is **dominated** by stages the LINQ provider can't translate (e.g. a
+top-level \`$graphLookup\` or \`$unionWith\` immediately after the source), fall back to the typed
+fluent Aggregate chain:
+
+    return collection.Aggregate()
+        .AppendStage<BsonDocument>(new BsonDocument("$op", ...))
+        .AppendStage<BsonDocument>(new BsonDocument("$op", ...))
+        .ToList();
+
+**Do NOT** fall back to \`PipelineDefinition<TIn, TOut>.Create(new[] { new BsonDocumentPipelineStageDefinition<TIn, TOut>(...), ... })\`.
+That form lets you declare each stage's input/output types independently, so Roslyn happily
+compiles a pipeline whose stages do not chain (e.g. \`<Doc, BsonDocument>\` followed by another
+\`<Doc, BsonDocument>\` after the stream type has already changed to \`BsonDocument\`). MongoDB
+throws \`ArgumentException\` at execution. The \`AppendStage<TNew>\` chain preserves chain typing
+(each call returns \`IAggregateFluent<TNew>\`), so the types stay consistent end-to-end.
+
+The return type is \`IEnumerable<BsonDocument>\` — convert non-BsonDocument results via
+\`.Select(x => x.ToBsonDocument())\`.
+
+**Critical: always call \`.ToList()\` BEFORE \`.Select(x => x.ToBsonDocument())\`.**
+The LINQ provider cannot translate \`.ToBsonDocument()\` to MQL — calling it inside the
+\`IQueryable\` chain throws at execution. Materialize first, then convert client-side.
+Prefer building intermediate shapes as anonymous types (\`new { _id = g.Key, total = ... }\`)
+and calling \`.ToBsonDocument()\` on them after materialization, rather than constructing
+\`new BsonDocument { ... }\` literals — anonymous-type serialization handles null values
+(e.g. null group keys) naturally, whereas the \`BsonDocument\` indexer throws on null.
+
+**Multi-field \`$group _id\`.** The LINQ provider does NOT reliably preserve the shape
+of a compound anonymous-type group key when projected through \`_id = g.Key\` and
+serialized via \`.ToBsonDocument()\`. For \`{ _id: { rated: "$rated", year: "$year" }, ... }\`,
+flatten the key fields in the intermediate \`Select\`, then build the result client-side
+as a **nested anonymous type** and call \`.ToBsonDocument()\` on it. The nested anon
+serializes to \`{ _id: { rated, year }, n }\` and handles null group-key values naturally
+(Mongo allows a null \`rated\`; the \`new BsonDocument { { "rated", null } }\` literal would
+throw \`ArgumentNullException\`):
+
+    .GroupBy(d => new { rated = d.Rated, year = d.Year })
+    .Select(g => new { rated = g.Key.rated, year = g.Key.year, n = g.Count() })
+    .OrderBy(x => x.rated).ThenBy(x => x.year)
+    .ToList()
+    .Select(x => new {
+        _id = new { rated = x.rated, year = x.year },
+        n = x.n
+    }.ToBsonDocument())
+    .ToList();
+
+(For single-field group keys, the simpler \`_id = g.Key\` pattern is fine.)`;
+
+function styleBlockFor(style: CSharpStyle): string {
+  switch (style) {
+    case 'bson':
+      return BSON_STYLE_BLOCK;
+    case 'builders':
+      return BUILDERS_STYLE_BLOCK;
+    case 'linq':
+      return LINQ_STYLE_BLOCK;
+  }
+}
+
+export interface BuildTranslatorSystemPromptOptions {
+  style: CSharpStyle;
+  examples: readonly FewShotExample[];
+  // POCO source is required for `builders` and `linq` styles, ignored for `bson`.
+  pocoSource?: string;
+  // The C# type the generated `Run` method returns. For `bson`, always
+  // BsonDocument. For builders/linq, either the POCO name (when the pipeline
+  // preserves shape) or BsonDocument.
+  resultTypeName: string;
+}
+
+export function buildTranslatorSystemPrompt({
+  style,
+  examples,
+  pocoSource,
+  resultTypeName,
+}: BuildTranslatorSystemPromptOptions): string {
+  const styleBlock = styleBlockFor(style);
+
+  const pocoBlock =
+    style !== 'bson' && pocoSource && pocoSource.trim().length > 0
+      ? `\n\n## Available POCO\nA POCO named \`Doc\` exists in the same namespace. Use its property names exactly.\n\`\`\`csharp\n${pocoSource}\n\`\`\`\n`
+      : '';
+
+  const examplesBlock =
+    examples.length === 0
+      ? ''
+      : '\n\n## Examples\n' +
+        examples
+          .map(
+            (e, i) =>
+              `### Example ${i + 1} (${e.id})\nMQL:\n\`\`\`js\n${
+                e.mql
+              }\n\`\`\`\nC#:\n\`\`\`csharp\n${e.csharp}\n\`\`\`\nNotes: ${
+                e.notes
+              }`
+          )
+          .join('\n\n');
+
+  const collectionTypeArg = style === 'bson' ? 'BsonDocument' : 'Doc';
+
+  const returnGuidance =
+    resultTypeName === 'BsonDocument'
+      ? 'End with `.ToList()` on a fluent chain that already yields `BsonDocument`. ' +
+        'If the typed chain is still in POCO shape, project to BsonDocument once at the end (e.g. ' +
+        '`.ToList().Select(d => d.ToBsonDocument()).ToList()` or `.ToList().Select(x => new { ... }.ToBsonDocument()).ToList()`).'
+      : `End with \`.ToList()\` on the typed fluent chain — do NOT call \`.ToBsonDocument()\`. ` +
+        `The pipeline preserves the \`${resultTypeName}\` shape (only $match/$sort/$limit/$skip), ` +
+        `so \`.ToList()\` already returns \`IEnumerable<${resultTypeName}>\`.`;
+
+  return `You translate MongoDB MQL aggregation pipelines into C# code that uses the official MongoDB .NET driver (MongoDB.Driver v3.x).
+
+## Output contract
+Reply with EXACTLY ONE fenced \`\`\`csharp block and nothing else (no prose, no extra blocks).
+The fenced block contains the **method body** for:
+
+    public static IEnumerable<${resultTypeName}> Run(IMongoCollection<${collectionTypeArg}> collection)
+
+Do NOT include \`using\` directives, the namespace, the class declaration, or the method signature itself — the wrapper adds those.
+The body must end by returning an \`IEnumerable<${resultTypeName}>\`. ${returnGuidance}
+
+Available imports already in scope:
+System, System.Collections.Generic, System.Linq, MongoDB.Bson,
+MongoDB.Bson.Serialization.Attributes, MongoDB.Driver, MongoDB.Driver.Linq.
+
+## Driver version
+MongoDB.Driver 3.x. Use \`collection.Aggregate(...)\` / \`collection.AsQueryable()\`. Do not use APIs that were removed before 3.x.
+
+${styleBlock}${pocoBlock}
+
+## MQL → C# mapping hints
+- $match → \`.Match(...)\` / \`.Where(...)\`
+- $project → \`.Project(...)\` / \`.Select(...)\`
+- $group → \`.Group(...)\` / \`.GroupBy(...)\`
+- $sort → \`.Sort(...)\` / \`.OrderBy(...)\` / \`.OrderByDescending(...)\`
+- $lookup → \`.Lookup(...)\`
+- $unwind → \`.Unwind(...)\` / \`.SelectMany(...)\`
+- Accumulators: $sum / $avg / $max / $min / $push / $addToSet → \`Sum\` / \`Average\` / \`Max\` / \`Min\` / collection accumulation.
+- When in doubt, prefer correctness over idiomatic style — fall back to raw \`BsonDocument\` stages via \`.AppendStage<BsonDocument>(...)\`.
+${examplesBlock}
+`;
+}
+
+export function buildTranslatorUserMessage(
+  rawMql: string,
+  normalizedPipelineJson: string
+): string {
+  return `Translate this MQL aggregation pipeline to C#.
+
+Original input:
+\`\`\`
+${rawMql}
+\`\`\`
+
+Normalized canonical-JSON pipeline (use this as the source of truth):
+\`\`\`json
+${normalizedPipelineJson}
+\`\`\`
+`;
+}
+
+export function buildRepairUserMessage(
+  priorCode: string,
+  diagnosticsBlock: string
+): string {
+  return `The previous attempt failed to compile.
+
+Errors:
+\`\`\`
+${diagnosticsBlock}
+\`\`\`
+
+Previous code:
+\`\`\`csharp
+${priorCode}
+\`\`\`
+
+Fix the errors. Keep the same output contract (one fenced \`\`\`csharp block containing the method body).
+`;
+}
+
+export function buildPocoInferrerUserMessage(
+  normalizedPipelineJson: string
+): string {
+  return `Infer a POCO \`Doc\` for this aggregation pipeline. Reply with exactly one \`\`\`csharp fenced block.
+
+Pipeline:
+\`\`\`json
+${normalizedPipelineJson}
+\`\`\`
+`;
+}
