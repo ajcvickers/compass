@@ -52,6 +52,7 @@
     "bson-transpilers": "^3.3.5"
   },
   "devDependencies": {
+    "@mongodb-js/compass-dotnet-validator": "^0.1.0",
     "@mongodb-js/eslint-config-compass": "^1.4.22",
     "@mongodb-js/mocha-config-compass": "^1.8.0",
     "@mongodb-js/prettier-config-compass": "^1.2.9",
