@@ -97,10 +97,13 @@ const stack = css({
 </RadioBox>;
 ```
 
-Also: `RadioBox` shrinks to its content's intrinsic width, so for card-style
-options you almost always want a `minWidth` on the box itself via
-`className` — otherwise the text wraps mid-word the moment the modal is
-narrow.
+Also: `RadioBoxGroup` puts `flex-grow` on its children with internal
+specificity that wins over `flex: 0 0 auto` set via your `className`. For
+card-style options use an explicit `width` (not `minWidth` + `flex`):
+
+```ts
+const cardStyles = css({ width: '170px' }); // wins regardless of group flex
+```
 
 ## `TextArea` requires `label` (or labelledby+id), not just `aria-label`
 
