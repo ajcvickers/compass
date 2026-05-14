@@ -139,6 +139,7 @@ const ExportToLanguageModal: React.FunctionComponent<
   const isQuery = isQueryExpression(inputExpression);
 
   const protectConnectionStrings = !!usePreference('protectConnectionStrings');
+  const exportDataWizardEnabled = !!usePreference('enableExportDataWizard');
   const [transpiledExpression, errorMessage] = useMemo(() => {
     try {
       const output = runTranspiler({
@@ -348,26 +349,28 @@ const ExportToLanguageModal: React.FunctionComponent<
         />
       )}
 
-      <div className={wizardCtaStyles}>
-        <Label htmlFor="export-data-wizard-button">
-          Want code that compiles?
-        </Label>
-        <div>
-          Try the <strong>Export Data Wizard</strong> — generates idiomatic,
-          typed code (POCO included) and compiles it on your machine before
-          showing it to you.
+      {exportDataWizardEnabled && (
+        <div className={wizardCtaStyles}>
+          <Label htmlFor="export-data-wizard-button">
+            Want code that compiles?
+          </Label>
+          <div>
+            Try the <strong>Export Data Wizard</strong> — generates idiomatic,
+            typed code (POCO included) and compiles it on your machine before
+            showing it to you.
+          </div>
+          <div>
+            <Button
+              id="export-data-wizard-button"
+              data-testid="open-export-data-wizard"
+              variant="primaryOutline"
+              onClick={openDataWizard}
+            >
+              Open Export Data Wizard…
+            </Button>
+          </div>
         </div>
-        <div>
-          <Button
-            id="export-data-wizard-button"
-            data-testid="open-export-data-wizard"
-            variant="primaryOutline"
-            onClick={openDataWizard}
-          >
-            Open Export Data Wizard…
-          </Button>
-        </div>
-      </div>
+      )}
     </InfoModal>
   );
 };

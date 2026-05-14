@@ -11,6 +11,7 @@ const DEFAULT_COMPASS_WEB_PREFERENCES = {
   enableAggregationBuilderExtraOptions: true,
   enableAtlasSearchIndexes: false,
   enableImportExport: false,
+  enableExportDataWizard: false,
   enableGenAIFeatures: true,
   enableGenAIFeaturesAtlasProject: false,
   enableGenAISampleDocumentPassing: false,

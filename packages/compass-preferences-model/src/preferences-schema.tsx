@@ -96,6 +96,7 @@ export type UserConfigurablePreferences = PermanentFeatureFlags &
     enableExplainPlan: boolean;
     enableAtlasSearchIndexes: boolean;
     enableImportExport: boolean;
+    enableExportDataWizard: boolean;
     enableMyQueries: boolean;
     enableAggregationBuilderRunPipeline: boolean;
     enableAggregationBuilderExtraOptions: boolean;
@@ -621,6 +622,22 @@ export const storedUserPreferencesProps: Required<{
       long: 'Allow the use of AI features in Compass which make requests to 3rd party services.',
     },
     deriveValue: deriveNetworkTrafficOptionState('enableGenAIFeatures'),
+    validator: z.boolean().default(true),
+    type: 'boolean',
+  },
+  /**
+   * Switch to enable/disable the Export Data Wizard. Desktop-only — the
+   * wizard relies on a local .NET SDK to compile generated C# before
+   * showing it to the user, which compass-web cannot provide.
+   */
+  enableExportDataWizard: {
+    ui: true,
+    cli: true,
+    global: true,
+    description: {
+      short: 'Enable Export Data Wizard',
+      long: 'Use an LLM-assisted wizard to generate idiomatic, validated code from a MongoDB query. Requires a local .NET SDK install.',
+    },
     validator: z.boolean().default(true),
     type: 'boolean',
   },
