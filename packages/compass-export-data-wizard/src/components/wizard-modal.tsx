@@ -68,7 +68,7 @@ export function UnconnectedWizardModal({
     <Modal
       data-testid="export-data-wizard-modal"
       open={isOpen}
-      size="large"
+      size="default"
       setOpen={(value) => {
         if (!value) onClose();
       }}
