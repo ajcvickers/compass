@@ -63,3 +63,19 @@ export type {
   RunCodegenResult,
 } from './run-codegen';
 export { runCodegen } from './run-codegen';
+
+export type {
+  SchemaBsonType,
+  SimplifiedSchema,
+  SimplifiedSchemaArrayType,
+  SimplifiedSchemaDocumentType,
+  SimplifiedSchemaField,
+  SimplifiedSchemaPrimitiveType,
+  SimplifiedSchemaType,
+} from './schema-types';
+
+export type {
+  InferPocoFromSchemaOptions,
+  InferPocoResult,
+} from './schema-poco-inferrer';
+export { inferPocoFromSchema } from './schema-poco-inferrer';
