@@ -1,10 +1,94 @@
 import React from 'react';
+import { connect } from 'react-redux';
+import {
+  Banner,
+  Body,
+  Code,
+  css,
+  spacing,
+} from '@mongodb-js/compass-components';
+import type {
+  GenerationProgressEntry,
+  GenerationState,
+  WizardState,
+} from '../../modules/wizard';
 
-// Placeholder. Code viewer with copy button lands in step 4.6.
-export function StepResult() {
+const wrapperStyles = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: spacing[300],
+});
+
+const codeStyles = css({
+  maxHeight: '50vh',
+  overflow: 'auto',
+});
+
+const bannerStyles = css({});
+
+interface StepResultProps {
+  generation: GenerationState;
+}
+
+export function UnconnectedStepResult({ generation }: StepResultProps) {
+  if (generation.phase === 'idle' || generation.phase === 'running') {
+    return (
+      <div data-testid="wizard-step-result">
+        <Body>Generation has not finished yet.</Body>
+      </div>
+    );
+  }
+
   return (
-    <div data-testid="wizard-step-result">
-      <p>Step 5: review and copy.</p>
+    <div data-testid="wizard-step-result" className={wrapperStyles}>
+      {generation.phase === 'success' ? (
+        <Banner variant="success" className={bannerStyles}>
+          Code compiled successfully on your machine.
+        </Banner>
+      ) : (
+        <Banner variant="warning" className={bannerStyles}>
+          {generation.message ||
+            'Generation finished but the code did not compile.'}
+        </Banner>
+      )}
+
+      <Code
+        className={codeStyles}
+        data-testid="wizard-result-code"
+        language="csharp"
+      >
+        {generation.csharp || '// (no code produced)'}
+      </Code>
+
+      {generation.phase === 'failure' &&
+        'progress' in generation &&
+        generation.progress.length > 0 && (
+          <DiagnosticsSummary entries={generation.progress} />
+        )}
     </div>
   );
 }
+
+function DiagnosticsSummary({
+  entries,
+}: {
+  entries: readonly GenerationProgressEntry[];
+}) {
+  const lastFailure = [...entries]
+    .reverse()
+    .find((e) => e.outcome === 'failure');
+  if (!lastFailure) return null;
+  return (
+    <Body data-testid="wizard-result-last-attempt">
+      Last attempt: <strong>{lastFailure.tier}</strong>
+      {lastFailure.attempt !== undefined
+        ? ` · attempt ${lastFailure.attempt}`
+        : ''}{' '}
+      — {lastFailure.message}
+    </Body>
+  );
+}
+
+export const StepResult = connect((state: WizardState) => ({
+  generation: state.generation,
+}))(UnconnectedStepResult);
