@@ -7,11 +7,8 @@ import {
   css,
   spacing,
 } from '@mongodb-js/compass-components';
-import {
-  selectLanguage,
-  type WizardLanguage,
-  type WizardState,
-} from '../../modules/wizard';
+import { type WizardLanguage, type WizardState } from '../../modules/wizard';
+import { selectLanguage } from '../../modules/codegen-thunk';
 
 interface LanguageOption {
   value: string;

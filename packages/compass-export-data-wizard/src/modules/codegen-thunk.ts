@@ -12,8 +12,10 @@ import {
   generationFailure,
   generationSuccess,
   nextStep,
+  selectLanguage as selectLanguageAction,
   startGeneration,
   updateLastProgress,
+  type WizardLanguage,
 } from './wizard';
 import type { WizardThunkAction } from '../stores/wizard-store';
 
@@ -101,9 +103,32 @@ export function runCodegenThunk(): WizardThunkAction<Promise<void>> {
         const message = summariseFailure(result);
         dispatch(generationFailure(result.csharp, message));
       }
+
+      services.track(
+        'Export Data Wizard Generated',
+        {
+          language: 'csharp',
+          style: state.options.style,
+          source: result.source,
+          success: result.success,
+          llm_attempts: result.llm?.totalAttempts,
+          llm_final_tier: result.llm?.finalTier,
+        },
+        undefined
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       dispatch(generationFailure('', message));
+      services.track(
+        'Export Data Wizard Generated',
+        {
+          language: 'csharp',
+          style: state.options.style,
+          source: 'llm',
+          success: false,
+        },
+        undefined
+      );
     }
   };
 }
@@ -159,5 +184,21 @@ export function nextStepFromCurrent(): WizardThunkAction<void> {
     if (before === 'model') {
       void dispatch(runCodegenThunk());
     }
+  };
+}
+
+// Wraps selectLanguage so the wizard plugin can fire the
+// 'Export Data Wizard Language Selected' telemetry event without the step
+// component having to know about the track function.
+export function selectLanguage(
+  language: WizardLanguage
+): WizardThunkAction<void> {
+  return (dispatch, _getState, services) => {
+    dispatch(selectLanguageAction(language));
+    services.track(
+      'Export Data Wizard Language Selected',
+      { language },
+      undefined
+    );
   };
 }

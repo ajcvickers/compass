@@ -4,6 +4,7 @@ import thunk, { type ThunkAction } from 'redux-thunk';
 import type AppRegistry from '@mongodb-js/compass-app-registry';
 import type { ActivateHelpers } from '@mongodb-js/compass-app-registry';
 import type { AtlasService } from '@mongodb-js/atlas-service/provider';
+import type { TrackFunction } from '@mongodb-js/compass-telemetry';
 import type { TranslatorClient } from '@mongodb-js/compass-export-codegen';
 import type { DotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator/renderer';
 import { createDotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator/renderer';
@@ -19,6 +20,7 @@ export interface WizardPluginOptions {
 export interface WizardPluginServices {
   localAppRegistry: AppRegistry;
   atlasService: AtlasService;
+  track: TrackFunction;
 }
 
 export interface OpenWizardEventPayload {
@@ -34,6 +36,8 @@ export interface WizardThunkServices {
   // Undefined in non-Electron contexts (e.g. compass-web); the thunk reports
   // a synthesised "validator unavailable" diagnostic in that case.
   dotnetValidatorClient: DotnetValidatorClient | undefined;
+  track: TrackFunction;
+  namespace: string;
 }
 
 export type WizardThunkAction<R, A extends Action = AnyAction> = ThunkAction<
@@ -52,12 +56,14 @@ export function configureStore(services: WizardThunkServices) {
 
 export function activatePlugin(
   { namespace }: WizardPluginOptions,
-  { localAppRegistry, atlasService }: WizardPluginServices,
+  { localAppRegistry, atlasService, track }: WizardPluginServices,
   { on, cleanup }: ActivateHelpers
 ) {
   const services: WizardThunkServices = {
     translatorClient: createAtlasTranslatorClient({ atlasService }),
     dotnetValidatorClient: createDotnetValidatorClient(),
+    track,
+    namespace,
   };
 
   const store = configureStore(services);
@@ -66,12 +72,9 @@ export function activatePlugin(
     localAppRegistry,
     'open-export-data-wizard',
     (payload: OpenWizardEventPayload) => {
-      store.dispatch(
-        openWizard({
-          inputMql: payload.inputMql,
-          namespace: payload.namespace ?? namespace,
-        })
-      );
+      const ns = payload.namespace ?? namespace;
+      track('Export Data Wizard Opened', { namespace: ns }, undefined);
+      store.dispatch(openWizard({ inputMql: payload.inputMql, namespace: ns }));
     }
   );
 

@@ -1138,6 +1138,53 @@ type ExportOpenedEvent = ConnectionScopedEvent<{
 }>;
 
 /**
+ * Fired when the Export Data Wizard opens for an MQL query.
+ *
+ * @category Import/Export
+ */
+type ExportDataWizardOpenedEvent = ConnectionScopedEvent<{
+  name: 'Export Data Wizard Opened';
+  payload: {
+    namespace: string;
+  };
+}>;
+
+/**
+ * Fired when the user picks a target language in the Export Data Wizard.
+ *
+ * @category Import/Export
+ */
+type ExportDataWizardLanguageSelectedEvent = ConnectionScopedEvent<{
+  name: 'Export Data Wizard Language Selected';
+  payload: {
+    language: 'csharp';
+  };
+}>;
+
+/**
+ * Fired when the Export Data Wizard finishes a generation run, whether it
+ * succeeded or failed. The payload describes which orchestration branch
+ * produced the final result and (for the LLM branch) how many attempts /
+ * which tier got there.
+ *
+ * @category Import/Export
+ */
+type ExportDataWizardGeneratedEvent = ConnectionScopedEvent<{
+  name: 'Export Data Wizard Generated';
+  payload: {
+    language: 'csharp';
+    style: 'bson' | 'builders' | 'linq';
+    /** 'deterministic' if bson-transpilers produced the final code, 'llm' if the LLM repair loop did. */
+    source: 'deterministic' | 'llm';
+    success: boolean;
+    /** Total LLM attempts across all tiers. Absent when the deterministic path won. */
+    llm_attempts?: number;
+    /** Which tier the final LLM attempt ran on. Absent when the deterministic path won. */
+    llm_final_tier?: string;
+  };
+}>;
+
+/**
  * This event is fired when a data export completes.
  *
  * @category Import/Export
@@ -3788,6 +3835,9 @@ export type TelemetryEvent =
   | ErrorFetchingAttributesEvent
   | ExplainPlanExecutedEvent
   | ExportCompletedEvent
+  | ExportDataWizardGeneratedEvent
+  | ExportDataWizardLanguageSelectedEvent
+  | ExportDataWizardOpenedEvent
   | ExportOpenedEvent
   | FocusModeClosedEvent
   | FocusModeOpenedEvent

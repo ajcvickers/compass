@@ -1,25 +1,34 @@
 import React from 'react';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import { Provider } from 'react-redux';
-import { createStore } from 'redux';
 import {
   cleanup,
   render,
   screen,
   userEvent,
 } from '@mongodb-js/testing-library-compass';
-import { wizardReducer, openWizard } from '../../modules/wizard';
+import { openWizard } from '../../modules/wizard';
+import { configureStore, type WizardStore } from '../../stores/wizard-store';
 import { StepLanguage } from './step-language';
 
-function renderStep() {
-  const store = createStore(wizardReducer);
+function renderStep(): { store: WizardStore; track: sinon.SinonStub } {
+  const track = sinon.stub();
+  const store = configureStore({
+    translatorClient: { complete: sinon.stub() },
+    dotnetValidatorClient: undefined,
+    // sinon's stub signature is too permissive for TrackFunction's
+    // narrowly-typed overloads; tests assert via track.firstCall.args.
+    track: track as never,
+    namespace: 'a.b',
+  });
   store.dispatch(openWizard({ inputMql: '[]', namespace: 'a.b' }));
   render(
     <Provider store={store as never}>
       <StepLanguage />
     </Provider>
   );
-  return store;
+  return { store, track };
 }
 
 function inputByValue(value: string): HTMLInputElement | null {
@@ -37,7 +46,7 @@ describe('StepLanguage', function () {
   });
 
   it('clicking a placeholder option does not change the selected language', function () {
-    const store = renderStep();
+    const { store } = renderStep();
     expect(store.getState().language).to.equal(null);
     const java = inputByValue('placeholder-java');
     expect(java, 'Java input was rendered').to.exist;
@@ -51,7 +60,7 @@ describe('StepLanguage', function () {
   });
 
   it('dispatches selectLanguage when C# is clicked', function () {
-    const store = renderStep();
+    const { store } = renderStep();
     expect(store.getState().language).to.equal(null);
     const csharp = inputByValue('csharp');
     expect(csharp, 'C# input was rendered').to.exist;
@@ -60,5 +69,17 @@ describe('StepLanguage', function () {
       skipPointerEventsCheck: true,
     });
     expect(store.getState().language).to.equal('csharp');
+  });
+
+  it('fires a telemetry event when C# is selected', function () {
+    const { track } = renderStep();
+    userEvent.click(inputByValue('csharp')!, undefined, {
+      skipPointerEventsCheck: true,
+    });
+    expect(track.called, 'track was called').to.equal(true);
+    expect(track.firstCall.args[0]).to.equal(
+      'Export Data Wizard Language Selected'
+    );
+    expect(track.firstCall.args[1]).to.deep.equal({ language: 'csharp' });
   });
 });
