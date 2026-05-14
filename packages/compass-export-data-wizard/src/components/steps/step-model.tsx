@@ -3,12 +3,17 @@ import { connect } from 'react-redux';
 import {
   Banner,
   Body,
+  SpinLoader,
   TextArea,
   css,
   spacing,
 } from '@mongodb-js/compass-components';
 import type { CSharpStyle } from '@mongodb-js/compass-export-codegen';
-import { setPocoSource, type WizardState } from '../../modules/wizard';
+import {
+  setPocoSource,
+  type PocoInferenceState,
+  type WizardState,
+} from '../../modules/wizard';
 
 const editorStyles = css({
   fontFamily: 'monospace',
@@ -23,15 +28,24 @@ const bannerStyles = css({
   marginBottom: spacing[300],
 });
 
+const loadingStyles = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: spacing[200],
+  marginBottom: spacing[300],
+});
+
 interface StepModelProps {
   style: CSharpStyle;
   pocoSource: string;
+  pocoInference: PocoInferenceState;
   onChange: (value: string) => void;
 }
 
 export function UnconnectedStepModel({
   style,
   pocoSource,
+  pocoInference,
   onChange,
 }: StepModelProps) {
   if (style === 'bson') {
@@ -51,6 +65,26 @@ export function UnconnectedStepModel({
         Review the inferred POCO and edit it if needed. The generator emits this
         class into the same namespace as the query.
       </Body>
+
+      {pocoInference.phase === 'running' && (
+        <div className={loadingStyles} data-testid="wizard-poco-running">
+          <SpinLoader />
+          <Body>Inferring POCO from the pipeline…</Body>
+        </div>
+      )}
+
+      {pocoInference.phase === 'error' && (
+        <Banner
+          className={bannerStyles}
+          variant="warning"
+          data-testid="wizard-poco-error"
+        >
+          Couldn&apos;t infer a POCO automatically ({pocoInference.message}).
+          You can paste one below or move on with an empty class — generation
+          will fail until something is filled in.
+        </Banner>
+      )}
+
       <TextArea
         data-testid="wizard-poco-editor"
         label="POCO source"
@@ -58,7 +92,7 @@ export function UnconnectedStepModel({
         value={pocoSource}
         rows={14}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="// The POCO will be inferred from the collection schema during generation."
+        placeholder="// The POCO will be inferred from the pipeline when you reach this step."
       />
     </div>
   );
@@ -68,6 +102,7 @@ export const StepModel = connect(
   (state: WizardState) => ({
     style: state.options.style,
     pocoSource: state.pocoSource,
+    pocoInference: state.pocoInference,
   }),
   {
     onChange: setPocoSource,

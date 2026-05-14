@@ -1,4 +1,7 @@
-import { runCodegen } from '@mongodb-js/compass-export-codegen';
+import {
+  inferPocoFromMql,
+  runCodegen,
+} from '@mongodb-js/compass-export-codegen';
 import type {
   CodegenProgress,
   Compiler,
@@ -12,6 +15,9 @@ import {
   generationFailure,
   generationSuccess,
   nextStep,
+  pocoInferenceFailed,
+  pocoInferenceStarted,
+  pocoInferenceSuccess,
   selectLanguage as selectLanguageAction,
   startGeneration,
   updateLastProgress,
@@ -173,16 +179,53 @@ type WizardServices = {
   dotnetValidatorClient: DotnetValidatorClient | undefined;
 };
 
-// Step-machine action wrapper: clicking Next from the model step needs to
-// (a) advance to the generation step, and (b) kick off the orchestrator so
-// the user sees the progress UI populate. Other Next clicks fall through to
-// the plain nextStep action.
+// Step-machine action wrapper. Two transitions trigger side effects:
+//
+//   - options → model: kick off LLM-based POCO inference so the user
+//     arrives at the model step with a populated editor instead of an empty
+//     textarea. Skipped for the BSON style (which doesn't need a POCO) and
+//     when the user has already typed in something.
+//   - model → generation: kick off the orchestrator so the progress UI
+//     populates.
+//
+// Other Next clicks fall through to the plain nextStep action.
 export function nextStepFromCurrent(): WizardThunkAction<void> {
   return (dispatch, getState) => {
     const before = getState().step;
     dispatch(nextStep());
+    const after = getState().step;
+    if (before === 'options' && after === 'model') {
+      void dispatch(inferPocoThunk());
+    }
     if (before === 'model') {
       void dispatch(runCodegenThunk());
+    }
+  };
+}
+
+// LLM-based POCO inference. Calls `inferPocoFromMql` against the
+// translator client and writes the result into state.pocoSource. The model
+// step subscribes to state.pocoInference and renders a spinner while
+// running. No-op when the BSON style is selected or when the user has
+// already typed in a POCO.
+export function inferPocoThunk(): WizardThunkAction<Promise<void>> {
+  return async (dispatch, getState, services) => {
+    const state = getState();
+    if (state.options.style === 'bson') return;
+    if (state.pocoSourceUserEdited && state.pocoSource.trim().length > 0)
+      return;
+
+    dispatch(pocoInferenceStarted());
+    try {
+      const result = await inferPocoFromMql(services.translatorClient, {
+        // Future iteration: feed the canonicalised JSON. The raw MQL is what
+        // we have today; the LLM tolerates either.
+        normalizedPipelineJson: state.inputMql,
+      });
+      dispatch(pocoInferenceSuccess(result.source));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      dispatch(pocoInferenceFailed(message));
     }
   };
 }
