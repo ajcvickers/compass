@@ -79,3 +79,9 @@ export type {
   InferPocoResult,
 } from './schema-poco-inferrer';
 export { inferPocoFromSchema } from './schema-poco-inferrer';
+
+export type {
+  InferPocoFromMqlOptions,
+  InferPocoFromMqlResult,
+} from './llm-poco-inferrer';
+export { inferPocoFromMql } from './llm-poco-inferrer';
