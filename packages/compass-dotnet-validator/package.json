@@ -17,18 +17,28 @@
     "url": "https://github.com/mongodb-js/compass.git"
   },
   "files": [
-    "dist"
+    "dist",
+    "main.js",
+    "main.d.ts",
+    "renderer.js",
+    "renderer.d.ts"
   ],
   "license": "SSPL",
   "main": "dist/index.js",
   "compass:main": "src/index.ts",
   "exports": {
-    "types": "./dist/index.d.ts",
-    "import": "./dist/.esm-wrapper.mjs",
-    "require": "./dist/index.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/.esm-wrapper.mjs",
+      "require": "./dist/index.js"
+    },
+    "./main": "./main.js",
+    "./renderer": "./renderer.js"
   },
   "compass:exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./main": "./src/main.ts",
+    "./renderer": "./src/renderer.ts"
   },
   "types": "./dist/index.d.ts",
   "scripts": {
@@ -47,6 +57,9 @@
     "test-watch": "npm run test -- --watch",
     "test-ci": "npm run test-cov",
     "reformat": "npm run eslint . -- --fix && npm run prettier -- --write ."
+  },
+  "dependencies": {
+    "hadron-ipc": "^3.5.32"
   },
   "devDependencies": {
     "@mongodb-js/eslint-config-compass": "^1.4.22",

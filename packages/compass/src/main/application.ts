@@ -20,6 +20,7 @@ import {
   setupPreferencesAndUser,
 } from 'compass-preferences-model';
 import { CompassAuthService } from '@mongodb-js/atlas-service/main';
+import { DotnetValidatorService } from '@mongodb-js/compass-dotnet-validator/main';
 import { createLogger } from '@mongodb-js/compass-logging';
 import { setupTheme } from './theme';
 import { setupProtocolHandlers } from './protocol-handling';
@@ -175,6 +176,7 @@ class CompassApplication {
 
     await this.setupCORSBypass();
     void this.setupCompassAuthService();
+    DotnetValidatorService.init();
     await setupCSFLELibrary();
     setupTheme(this);
     this.setupJavaScriptArguments();
