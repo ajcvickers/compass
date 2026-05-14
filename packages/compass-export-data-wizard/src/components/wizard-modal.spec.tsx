@@ -1,7 +1,7 @@
 import React from 'react';
 import { expect } from 'chai';
+import sinon from 'sinon';
 import { Provider } from 'react-redux';
-import { createStore } from 'redux';
 import {
   cleanup,
   render,
@@ -13,11 +13,18 @@ import {
   goToStep,
   openWizard,
   selectLanguage,
-  wizardReducer,
 } from '../modules/wizard';
+import { configureStore, type WizardStore } from '../stores/wizard-store';
 import { WizardModal } from './wizard-modal';
 
-function renderWithStore(store = createStore(wizardReducer)) {
+function makeStore(): WizardStore {
+  return configureStore({
+    translatorClient: { complete: sinon.stub() },
+    dotnetValidatorClient: undefined,
+  });
+}
+
+function renderWithStore(store: WizardStore = makeStore()): WizardStore {
   render(
     <Provider store={store as never}>
       <WizardModal />
@@ -35,14 +42,14 @@ describe('WizardModal', function () {
   });
 
   it('renders the first step when opened', function () {
-    const store = createStore(wizardReducer);
+    const store = makeStore();
     store.dispatch(openWizard({ inputMql: '[]', namespace: 'a.b' }));
     renderWithStore(store);
     expect(screen.getByTestId('wizard-step-language')).to.exist;
   });
 
   it('disables Back on the first step and Next on the last', function () {
-    const store = createStore(wizardReducer);
+    const store = makeStore();
     store.dispatch(openWizard({ inputMql: '[]', namespace: 'a.b' }));
     store.dispatch(selectLanguage('csharp'));
     renderWithStore(store);
@@ -65,7 +72,7 @@ describe('WizardModal', function () {
   });
 
   it('keeps Next disabled on the language step until a language is selected', function () {
-    const store = createStore(wizardReducer);
+    const store = makeStore();
     store.dispatch(openWizard({ inputMql: '[]', namespace: 'a.b' }));
     renderWithStore(store);
     expect(
@@ -78,7 +85,7 @@ describe('WizardModal', function () {
   });
 
   it('advances steps when Next is clicked', function () {
-    const store = createStore(wizardReducer);
+    const store = makeStore();
     store.dispatch(openWizard({ inputMql: '[]', namespace: 'a.b' }));
     store.dispatch(selectLanguage('csharp'));
     renderWithStore(store);
@@ -89,7 +96,7 @@ describe('WizardModal', function () {
   });
 
   it('closes when Cancel is clicked', function () {
-    const store = createStore(wizardReducer);
+    const store = makeStore();
     store.dispatch(openWizard({ inputMql: '[]', namespace: 'a.b' }));
     renderWithStore(store);
 
@@ -99,7 +106,7 @@ describe('WizardModal', function () {
   });
 
   it('resets to the first step on close + reopen', function () {
-    const store = createStore(wizardReducer);
+    const store = makeStore();
     store.dispatch(openWizard({ inputMql: '[]', namespace: 'a.b' }));
     store.dispatch(goToStep('result'));
     store.dispatch(closeWizard());

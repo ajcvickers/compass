@@ -1,7 +1,14 @@
-import { createStore } from 'redux';
+import { applyMiddleware, createStore } from 'redux';
+import type { Action, AnyAction } from 'redux';
+import thunk, { type ThunkAction } from 'redux-thunk';
 import type AppRegistry from '@mongodb-js/compass-app-registry';
 import type { ActivateHelpers } from '@mongodb-js/compass-app-registry';
+import type { AtlasService } from '@mongodb-js/atlas-service/provider';
+import type { TranslatorClient } from '@mongodb-js/compass-export-codegen';
+import type { DotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator/renderer';
+import { createDotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator/renderer';
 import { openWizard, wizardReducer } from '../modules/wizard';
+import { createAtlasTranslatorClient } from '../services/translator-client';
 
 export interface WizardPluginOptions {
   // Collection namespace the wizard was opened for. Carried through for
@@ -11,6 +18,7 @@ export interface WizardPluginOptions {
 
 export interface WizardPluginServices {
   localAppRegistry: AppRegistry;
+  atlasService: AtlasService;
 }
 
 export interface OpenWizardEventPayload {
@@ -19,12 +27,40 @@ export interface OpenWizardEventPayload {
   namespace?: string;
 }
 
+// The bag of services the thunk middleware injects as the third argument.
+// Tests can override individual entries via `configureStore({ ... })`.
+export interface WizardThunkServices {
+  translatorClient: TranslatorClient;
+  // Undefined in non-Electron contexts (e.g. compass-web); the thunk reports
+  // a synthesised "validator unavailable" diagnostic in that case.
+  dotnetValidatorClient: DotnetValidatorClient | undefined;
+}
+
+export type WizardThunkAction<R, A extends Action = AnyAction> = ThunkAction<
+  R,
+  ReturnType<typeof wizardReducer>,
+  WizardThunkServices,
+  A
+>;
+
+export function configureStore(services: WizardThunkServices) {
+  return createStore(
+    wizardReducer,
+    applyMiddleware(thunk.withExtraArgument(services))
+  );
+}
+
 export function activatePlugin(
   { namespace }: WizardPluginOptions,
-  { localAppRegistry }: WizardPluginServices,
+  { localAppRegistry, atlasService }: WizardPluginServices,
   { on, cleanup }: ActivateHelpers
 ) {
-  const store = createStore(wizardReducer);
+  const services: WizardThunkServices = {
+    translatorClient: createAtlasTranslatorClient({ atlasService }),
+    dotnetValidatorClient: createDotnetValidatorClient(),
+  };
+
+  const store = configureStore(services);
 
   on(
     localAppRegistry,
@@ -42,5 +78,5 @@ export function activatePlugin(
   return { store, deactivate: cleanup };
 }
 
-export type WizardStore = ReturnType<typeof activatePlugin>['store'];
+export type WizardStore = ReturnType<typeof configureStore>;
 export type RootWizardState = ReturnType<WizardStore['getState']>;

@@ -47,12 +47,17 @@
     "reformat": "npm run eslint . -- --fix && npm run prettier -- --write ."
   },
   "dependencies": {
+    "@ai-sdk/openai": "^3.0.1",
+    "@mongodb-js/atlas-service": "^0.85.1",
     "@mongodb-js/compass-app-registry": "^9.11.1",
     "@mongodb-js/compass-components": "^1.66.1",
+    "@mongodb-js/compass-dotnet-validator": "^0.1.0",
     "@mongodb-js/compass-export-codegen": "^0.1.0",
+    "ai": "^6.0.3",
     "react": "^17.0.2",
     "react-redux": "^8.1.3",
-    "redux": "^4.2.1"
+    "redux": "^4.2.1",
+    "redux-thunk": "^2.4.2"
   },
   "devDependencies": {
     "@mongodb-js/eslint-config-compass": "^1.4.22",

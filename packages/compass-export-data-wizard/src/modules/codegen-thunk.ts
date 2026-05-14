@@ -1,0 +1,163 @@
+import { runCodegen } from '@mongodb-js/compass-export-codegen';
+import type {
+  CodegenProgress,
+  Compiler,
+  CompileOutcome,
+  RunCodegenResult,
+  TranslatorClient,
+} from '@mongodb-js/compass-export-codegen';
+import type { DotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator/renderer';
+import {
+  appendProgress,
+  generationFailure,
+  generationSuccess,
+  nextStep,
+  startGeneration,
+  updateLastProgress,
+} from './wizard';
+import type { WizardThunkAction } from '../stores/wizard-store';
+
+// Drives runCodegen end-to-end from the wizard's current state.
+//
+// The orchestrator owns the deterministic-first / LLM-fallback flow; this
+// thunk just wires services + state and translates orchestrator progress
+// events into Redux actions the StepGeneration UI consumes.
+export function runCodegenThunk(): WizardThunkAction<Promise<void>> {
+  return async (dispatch, getState, services) => {
+    const state = getState();
+    if (state.language !== 'csharp') {
+      return;
+    }
+
+    const compile = makeCompiler(services.dotnetValidatorClient);
+
+    dispatch(startGeneration());
+
+    try {
+      const result = await runCodegen({
+        rawMql: state.inputMql,
+        // For the moment we treat the raw MQL as already-normalised JSON;
+        // step 5.x can fold in a parser to canonicalise it.
+        normalizedPipelineJson: state.inputMql,
+        style: state.options.style,
+        pocoSource: state.pocoSource,
+        primary: {
+          client: services.translatorClient,
+          maxAttempts: 3,
+          name: 'primary',
+        },
+        compile,
+        onProgress: (progress: CodegenProgress) => {
+          switch (progress.phase) {
+            case 'deterministic-translating':
+              dispatch(
+                appendProgress({
+                  tier: 'deterministic',
+                  message: 'transpiling with bson-transpilers',
+                  outcome: 'pending',
+                })
+              );
+              break;
+            case 'deterministic-compiled':
+              dispatch(
+                updateLastProgress({
+                  message: progress.success
+                    ? 'compiled cleanly'
+                    : 'transpiler output did not compile — falling back to LLM',
+                  outcome: progress.success ? 'success' : 'failure',
+                })
+              );
+              break;
+            case 'llm-translating':
+              dispatch(
+                appendProgress({
+                  tier: progress.tier ?? 'primary',
+                  attempt: progress.attempt,
+                  message: 'asking the model',
+                  outcome: 'pending',
+                })
+              );
+              break;
+            case 'llm-compiling':
+              dispatch(updateLastProgress({ message: 'compiling response' }));
+              break;
+            case 'llm-compiled':
+              dispatch(
+                updateLastProgress({
+                  message: progress.success
+                    ? 'compiled cleanly'
+                    : 'compile failed — feeding diagnostics back',
+                  outcome: progress.success ? 'success' : 'failure',
+                })
+              );
+              break;
+          }
+        },
+      });
+
+      if (result.success) {
+        dispatch(generationSuccess(result.csharp));
+      } else {
+        const message = summariseFailure(result);
+        dispatch(generationFailure(result.csharp, message));
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      dispatch(generationFailure('', message));
+    }
+  };
+}
+
+function makeCompiler(
+  client: WizardServices['dotnetValidatorClient']
+): Compiler {
+  return async (csharp, options): Promise<CompileOutcome> => {
+    if (!client) {
+      return {
+        success: false,
+        diagnostics: [
+          {
+            severity: 'error',
+            code: 'COMPASS100',
+            message:
+              'The dotnet validator is unavailable in this build. The Export Data Wizard requires the Compass desktop app.',
+          },
+        ],
+      };
+    }
+    const result = await client.compileCSharp({
+      signal: options?.signal,
+      sources: [{ filename: 'Generated/Query.cs', content: csharp }],
+      packages: [{ name: 'MongoDB.Driver', version: '3.0.0' }],
+    });
+    return { success: result.success, diagnostics: result.diagnostics };
+  };
+}
+
+function summariseFailure(result: RunCodegenResult): string {
+  const first = result.diagnostics[0];
+  if (!first) return 'Generation failed without diagnostics.';
+  const remaining = result.diagnostics.length - 1;
+  const suffix = remaining > 0 ? ` (and ${remaining} more)` : '';
+  return `${first.code}: ${first.message}${suffix}`;
+}
+
+// Forward-declared so the import above doesn't form a cycle.
+type WizardServices = {
+  translatorClient: TranslatorClient;
+  dotnetValidatorClient: DotnetValidatorClient | undefined;
+};
+
+// Step-machine action wrapper: clicking Next from the model step needs to
+// (a) advance to the generation step, and (b) kick off the orchestrator so
+// the user sees the progress UI populate. Other Next clicks fall through to
+// the plain nextStep action.
+export function nextStepFromCurrent(): WizardThunkAction<void> {
+  return (dispatch, getState) => {
+    const before = getState().step;
+    dispatch(nextStep());
+    if (before === 'model') {
+      void dispatch(runCodegenThunk());
+    }
+  };
+}

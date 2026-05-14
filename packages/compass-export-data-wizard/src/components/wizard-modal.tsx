@@ -13,11 +13,11 @@ import {
   canGoBack,
   canGoForward,
   closeWizard,
-  nextStep,
   prevStep,
   type WizardState,
   type WizardStep,
 } from '../modules/wizard';
+import { nextStepFromCurrent } from '../modules/codegen-thunk';
 import { StepLanguage } from './steps/step-language';
 import { StepOptions } from './steps/step-options';
 import { StepModel } from './steps/step-model';
@@ -124,7 +124,7 @@ export const WizardModal = connect(
   }),
   {
     onClose: closeWizard,
-    onNext: nextStep,
+    onNext: nextStepFromCurrent,
     onPrev: prevStep,
   }
 )(UnconnectedWizardModal);

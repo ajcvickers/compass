@@ -351,6 +351,10 @@ export function currentStepIsComplete(state: WizardState): boolean {
   switch (state.step) {
     case 'language':
       return state.language !== null;
+    case 'generation':
+      // Block forward navigation while the orchestrator is running so the
+      // user doesn't skip past the in-flight state.
+      return state.generation.phase !== 'running';
     default:
       return true;
   }
