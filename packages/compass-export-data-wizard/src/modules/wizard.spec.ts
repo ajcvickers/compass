@@ -5,10 +5,12 @@ import {
   canGoBack,
   canGoForward,
   closeWizard,
+  currentStepIsComplete,
   goToStep,
   nextStep,
   openWizard,
   prevStep,
+  selectLanguage,
   wizardReducer,
 } from './wizard';
 
@@ -96,11 +98,33 @@ describe('wizardReducer', function () {
 
   describe('navigation predicates', function () {
     it('canGoBack is false on the first step', function () {
+      let state = wizardReducer(
+        undefined,
+        openWizard({ inputMql: '[]', namespace: 'a.b' })
+      );
+      state = wizardReducer(state, selectLanguage('csharp'));
+      expect(canGoBack(state)).to.equal(false);
+      expect(canGoForward(state)).to.equal(true);
+    });
+
+    it('canGoForward is false on the language step until a language is picked', function () {
       const state = wizardReducer(
         undefined,
         openWizard({ inputMql: '[]', namespace: 'a.b' })
       );
-      expect(canGoBack(state)).to.equal(false);
+      expect(currentStepIsComplete(state)).to.equal(false);
+      expect(canGoForward(state)).to.equal(false);
+    });
+
+    it('canGoForward becomes true on the language step once C# is selected', function () {
+      const state = wizardReducer(
+        wizardReducer(
+          undefined,
+          openWizard({ inputMql: '[]', namespace: 'a.b' })
+        ),
+        selectLanguage('csharp')
+      );
+      expect(currentStepIsComplete(state)).to.equal(true);
       expect(canGoForward(state)).to.equal(true);
     });
 
@@ -114,6 +138,19 @@ describe('wizardReducer', function () {
       );
       expect(canGoForward(state)).to.equal(false);
       expect(canGoBack(state)).to.equal(true);
+    });
+  });
+
+  describe('selectLanguage', function () {
+    it('records the chosen language on state', function () {
+      const state = wizardReducer(
+        wizardReducer(
+          undefined,
+          openWizard({ inputMql: '[]', namespace: 'a.b' })
+        ),
+        selectLanguage('csharp')
+      );
+      expect(state.language).to.equal('csharp');
     });
   });
 });

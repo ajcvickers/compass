@@ -12,6 +12,7 @@ import {
   closeWizard,
   goToStep,
   openWizard,
+  selectLanguage,
   wizardReducer,
 } from '../modules/wizard';
 import { WizardModal } from './wizard-modal';
@@ -43,6 +44,7 @@ describe('WizardModal', function () {
   it('disables Back on the first step and Next on the last', function () {
     const store = createStore(wizardReducer);
     store.dispatch(openWizard({ inputMql: '[]', namespace: 'a.b' }));
+    store.dispatch(selectLanguage('csharp'));
     renderWithStore(store);
 
     expect(
@@ -62,9 +64,23 @@ describe('WizardModal', function () {
     ).to.equal('false');
   });
 
+  it('keeps Next disabled on the language step until a language is selected', function () {
+    const store = createStore(wizardReducer);
+    store.dispatch(openWizard({ inputMql: '[]', namespace: 'a.b' }));
+    renderWithStore(store);
+    expect(
+      screen.getByTestId('wizard-next').getAttribute('aria-disabled')
+    ).to.equal('true');
+    store.dispatch(selectLanguage('csharp'));
+    expect(
+      screen.getByTestId('wizard-next').getAttribute('aria-disabled')
+    ).to.equal('false');
+  });
+
   it('advances steps when Next is clicked', function () {
     const store = createStore(wizardReducer);
     store.dispatch(openWizard({ inputMql: '[]', namespace: 'a.b' }));
+    store.dispatch(selectLanguage('csharp'));
     renderWithStore(store);
 
     expect(screen.getByTestId('wizard-step-language')).to.exist;

@@ -54,6 +54,7 @@ const CLOSE_WIZARD = 'export-data-wizard/CLOSE_WIZARD' as const;
 const GO_TO_STEP = 'export-data-wizard/GO_TO_STEP' as const;
 const NEXT_STEP = 'export-data-wizard/NEXT_STEP' as const;
 const PREV_STEP = 'export-data-wizard/PREV_STEP' as const;
+const SELECT_LANGUAGE = 'export-data-wizard/SELECT_LANGUAGE' as const;
 
 export interface OpenWizardAction {
   type: typeof OPEN_WIZARD;
@@ -78,12 +79,18 @@ export interface PrevStepAction {
   type: typeof PREV_STEP;
 }
 
+export interface SelectLanguageAction {
+  type: typeof SELECT_LANGUAGE;
+  language: WizardLanguage;
+}
+
 export type WizardAction =
   | OpenWizardAction
   | CloseWizardAction
   | GoToStepAction
   | NextStepAction
-  | PrevStepAction;
+  | PrevStepAction
+  | SelectLanguageAction;
 
 export function openWizard({
   inputMql,
@@ -109,6 +116,10 @@ export function nextStep(): NextStepAction {
 
 export function prevStep(): PrevStepAction {
   return { type: PREV_STEP };
+}
+
+export function selectLanguage(language: WizardLanguage): SelectLanguageAction {
+  return { type: SELECT_LANGUAGE, language };
 }
 
 function stepIndex(step: WizardStep): number {
@@ -150,6 +161,9 @@ export const wizardReducer: Reducer<WizardState, Action> = (
     const prev = WIZARD_STEPS[Math.max(i - 1, 0)];
     return { ...state, step: prev };
   }
+  if (isAction<SelectLanguageAction>(action, SELECT_LANGUAGE)) {
+    return { ...state, language: action.language };
+  }
   return state;
 };
 
@@ -158,5 +172,20 @@ export function canGoBack(state: WizardState): boolean {
 }
 
 export function canGoForward(state: WizardState): boolean {
-  return stepIndex(state.step) < WIZARD_STEPS.length - 1;
+  return (
+    stepIndex(state.step) < WIZARD_STEPS.length - 1 &&
+    currentStepIsComplete(state)
+  );
+}
+
+// A per-step requirement gate. Each step decides whether the user has
+// supplied enough to proceed. Adding new gates here lets the wizard shell
+// stay agnostic of the individual steps' validation rules.
+export function currentStepIsComplete(state: WizardState): boolean {
+  switch (state.step) {
+    case 'language':
+      return state.language !== null;
+    default:
+      return true;
+  }
 }
