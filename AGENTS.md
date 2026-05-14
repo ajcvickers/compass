@@ -210,3 +210,22 @@ Avoid adding new props or configuration options to a shared component to satisfy
 ## Commits and pull requests
 
 When drafting git commit messages or GitHub pull requests for this repository, follow the conventions described in `COMMIT_MESSAGES.md`.
+
+## Agent notes
+
+Non-obvious repository quirks that future agents will run into are
+captured in [docs/agent-notes/](docs/agent-notes/). Consult them when
+the matching task surfaces — they exist so the same dead-ends don't
+have to be re-discovered:
+
+- [LeafyGreen UI quirks](docs/agent-notes/leafygreen-ui-quirks.md) —
+  `aria-disabled` on buttons, modal-open detection, RadioBox testing
+  workarounds.
+- [Monorepo scaffolding](docs/agent-notes/monorepo-scaffolding.md) —
+  bugs in `create-workspace.js`, `check-peer-deps` and `node:` imports,
+  the `no-plain-object-records` ESLint rule.
+- [Testing conventions](docs/agent-notes/testing-conventions.md) —
+  user-event v13 synchronous API, IPC round-trip testing trade-offs.
+
+When you discover another non-obvious gotcha worth saving, add (or
+extend) a file in `docs/agent-notes/` and link it from this list.
