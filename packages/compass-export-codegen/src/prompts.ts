@@ -8,7 +8,7 @@ export const POCO_INFERRER_SYSTEM_PROMPT = `You infer a single C# POCO class tha
 for a MongoDB MQL aggregation pipeline.
 
 ## Output contract
-Reply with EXACTLY ONE fenced \`\`\`csharp block containing one \`public class Doc\` definition.
+Call the \`emitCode\` tool with the POCO source as the \`csharp\` argument. The source contains one \`public class Doc\` definition (plus any nested classes it needs).
 - No \`using\` directives, no namespace declaration.
 - Every property except the \`_id\` field MUST declare \`[BsonElement("<exact_mongo_field_name>")]\`
   using the field name as it appears in the canonical-JSON pipeline (case-sensitive).
@@ -234,8 +234,7 @@ export function buildTranslatorSystemPrompt({
   return `You translate MongoDB MQL aggregation pipelines into C# code that uses the official MongoDB .NET driver (MongoDB.Driver v3.x).
 
 ## Output contract
-Reply with EXACTLY ONE fenced \`\`\`csharp block and nothing else (no prose, no extra blocks).
-The fenced block contains the **method body** for:
+Call the \`emitCode\` tool with the **method body** as the \`csharp\` argument. No prose, no Markdown fences — just the body. The body fills in:
 
     public static IEnumerable<${resultTypeName}> Run(IMongoCollection<${collectionTypeArg}> collection)
 
@@ -298,14 +297,14 @@ Previous code:
 ${priorCode}
 \`\`\`
 
-Fix the errors. Keep the same output contract (one fenced \`\`\`csharp block containing the method body).
+Fix the errors. Keep the same output contract — call the \`emitCode\` tool with the fixed method body.
 `;
 }
 
 export function buildPocoInferrerUserMessage(
   normalizedPipelineJson: string
 ): string {
-  return `Infer a POCO \`Doc\` for this aggregation pipeline. Reply with exactly one \`\`\`csharp fenced block.
+  return `Infer a POCO \`Doc\` for this aggregation pipeline. Call the \`emitCode\` tool with the source.
 
 Pipeline:
 \`\`\`json
