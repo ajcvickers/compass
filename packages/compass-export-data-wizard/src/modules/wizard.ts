@@ -56,6 +56,7 @@ const NEXT_STEP = 'export-data-wizard/NEXT_STEP' as const;
 const PREV_STEP = 'export-data-wizard/PREV_STEP' as const;
 const SELECT_LANGUAGE = 'export-data-wizard/SELECT_LANGUAGE' as const;
 const SET_STYLE = 'export-data-wizard/SET_STYLE' as const;
+const SET_POCO_SOURCE = 'export-data-wizard/SET_POCO_SOURCE' as const;
 
 export interface OpenWizardAction {
   type: typeof OPEN_WIZARD;
@@ -90,6 +91,11 @@ export interface SetStyleAction {
   style: CSharpStyle;
 }
 
+export interface SetPocoSourceAction {
+  type: typeof SET_POCO_SOURCE;
+  pocoSource: string;
+}
+
 export type WizardAction =
   | OpenWizardAction
   | CloseWizardAction
@@ -97,7 +103,8 @@ export type WizardAction =
   | NextStepAction
   | PrevStepAction
   | SelectLanguageAction
-  | SetStyleAction;
+  | SetStyleAction
+  | SetPocoSourceAction;
 
 export function openWizard({
   inputMql,
@@ -131,6 +138,10 @@ export function selectLanguage(language: WizardLanguage): SelectLanguageAction {
 
 export function setStyle(style: CSharpStyle): SetStyleAction {
   return { type: SET_STYLE, style };
+}
+
+export function setPocoSource(pocoSource: string): SetPocoSourceAction {
+  return { type: SET_POCO_SOURCE, pocoSource };
 }
 
 function stepIndex(step: WizardStep): number {
@@ -177,6 +188,9 @@ export const wizardReducer: Reducer<WizardState, Action> = (
   }
   if (isAction<SetStyleAction>(action, SET_STYLE)) {
     return { ...state, options: { ...state.options, style: action.style } };
+  }
+  if (isAction<SetPocoSourceAction>(action, SET_POCO_SOURCE)) {
+    return { ...state, pocoSource: action.pocoSource };
   }
   return state;
 };
