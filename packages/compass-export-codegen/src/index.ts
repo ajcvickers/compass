@@ -56,3 +56,10 @@ export type {
   TryDeterministicResult,
 } from './deterministic-path';
 export { tryDeterministicBson } from './deterministic-path';
+
+export type {
+  CodegenProgress,
+  RunCodegenOptions,
+  RunCodegenResult,
+} from './run-codegen';
+export { runCodegen } from './run-codegen';
