@@ -21,11 +21,31 @@ export interface WizardOptions {
   style: CSharpStyle;
 }
 
+// Per-attempt snapshot the wizard surfaces to the user while the orchestrator
+// drives translate → compile → repair.
+export interface GenerationProgressEntry {
+  // 'deterministic' or an LLM tier name (e.g. 'primary', 'escalation').
+  tier: string;
+  // 1-based attempt within that tier. Undefined for the deterministic stage,
+  // which only ever runs once.
+  attempt?: number;
+  // Free-form human-readable status. Used as the rendered row text.
+  message: string;
+  // 'pending' is in-flight; 'success'/'failure' are terminal outcomes for this
+  // entry.
+  outcome: 'pending' | 'success' | 'failure';
+}
+
 export type GenerationState =
   | { phase: 'idle' }
-  | { phase: 'running' }
-  | { phase: 'success'; csharp: string }
-  | { phase: 'failure'; csharp: string; message: string };
+  | { phase: 'running'; progress: GenerationProgressEntry[] }
+  | { phase: 'success'; csharp: string; progress: GenerationProgressEntry[] }
+  | {
+      phase: 'failure';
+      csharp: string;
+      message: string;
+      progress: GenerationProgressEntry[];
+    };
 
 export interface WizardState {
   isOpen: boolean;
@@ -57,6 +77,12 @@ const PREV_STEP = 'export-data-wizard/PREV_STEP' as const;
 const SELECT_LANGUAGE = 'export-data-wizard/SELECT_LANGUAGE' as const;
 const SET_STYLE = 'export-data-wizard/SET_STYLE' as const;
 const SET_POCO_SOURCE = 'export-data-wizard/SET_POCO_SOURCE' as const;
+const START_GENERATION = 'export-data-wizard/START_GENERATION' as const;
+const APPEND_PROGRESS = 'export-data-wizard/APPEND_PROGRESS' as const;
+const UPDATE_LAST_PROGRESS = 'export-data-wizard/UPDATE_LAST_PROGRESS' as const;
+const GENERATION_SUCCESS = 'export-data-wizard/GENERATION_SUCCESS' as const;
+const GENERATION_FAILURE = 'export-data-wizard/GENERATION_FAILURE' as const;
+const CANCEL_GENERATION = 'export-data-wizard/CANCEL_GENERATION' as const;
 
 export interface OpenWizardAction {
   type: typeof OPEN_WIZARD;
@@ -96,6 +122,35 @@ export interface SetPocoSourceAction {
   pocoSource: string;
 }
 
+export interface StartGenerationAction {
+  type: typeof START_GENERATION;
+}
+
+export interface AppendProgressAction {
+  type: typeof APPEND_PROGRESS;
+  entry: GenerationProgressEntry;
+}
+
+export interface UpdateLastProgressAction {
+  type: typeof UPDATE_LAST_PROGRESS;
+  patch: Partial<GenerationProgressEntry>;
+}
+
+export interface GenerationSuccessAction {
+  type: typeof GENERATION_SUCCESS;
+  csharp: string;
+}
+
+export interface GenerationFailureAction {
+  type: typeof GENERATION_FAILURE;
+  csharp: string;
+  message: string;
+}
+
+export interface CancelGenerationAction {
+  type: typeof CANCEL_GENERATION;
+}
+
 export type WizardAction =
   | OpenWizardAction
   | CloseWizardAction
@@ -104,7 +159,13 @@ export type WizardAction =
   | PrevStepAction
   | SelectLanguageAction
   | SetStyleAction
-  | SetPocoSourceAction;
+  | SetPocoSourceAction
+  | StartGenerationAction
+  | AppendProgressAction
+  | UpdateLastProgressAction
+  | GenerationSuccessAction
+  | GenerationFailureAction
+  | CancelGenerationAction;
 
 export function openWizard({
   inputMql,
@@ -142,6 +203,37 @@ export function setStyle(style: CSharpStyle): SetStyleAction {
 
 export function setPocoSource(pocoSource: string): SetPocoSourceAction {
   return { type: SET_POCO_SOURCE, pocoSource };
+}
+
+export function startGeneration(): StartGenerationAction {
+  return { type: START_GENERATION };
+}
+
+export function appendProgress(
+  entry: GenerationProgressEntry
+): AppendProgressAction {
+  return { type: APPEND_PROGRESS, entry };
+}
+
+export function updateLastProgress(
+  patch: Partial<GenerationProgressEntry>
+): UpdateLastProgressAction {
+  return { type: UPDATE_LAST_PROGRESS, patch };
+}
+
+export function generationSuccess(csharp: string): GenerationSuccessAction {
+  return { type: GENERATION_SUCCESS, csharp };
+}
+
+export function generationFailure(
+  csharp: string,
+  message: string
+): GenerationFailureAction {
+  return { type: GENERATION_FAILURE, csharp, message };
+}
+
+export function cancelGeneration(): CancelGenerationAction {
+  return { type: CANCEL_GENERATION };
 }
 
 function stepIndex(step: WizardStep): number {
@@ -191,6 +283,52 @@ export const wizardReducer: Reducer<WizardState, Action> = (
   }
   if (isAction<SetPocoSourceAction>(action, SET_POCO_SOURCE)) {
     return { ...state, pocoSource: action.pocoSource };
+  }
+  if (isAction<StartGenerationAction>(action, START_GENERATION)) {
+    return { ...state, generation: { phase: 'running', progress: [] } };
+  }
+  if (isAction<AppendProgressAction>(action, APPEND_PROGRESS)) {
+    const current =
+      'progress' in state.generation ? state.generation.progress : [];
+    return {
+      ...state,
+      generation: { ...state.generation, progress: [...current, action.entry] },
+    };
+  }
+  if (isAction<UpdateLastProgressAction>(action, UPDATE_LAST_PROGRESS)) {
+    if (!('progress' in state.generation)) return state;
+    const progress = state.generation.progress;
+    if (progress.length === 0) return state;
+    const last = progress[progress.length - 1];
+    const updated = [...progress.slice(0, -1), { ...last, ...action.patch }];
+    return {
+      ...state,
+      generation: { ...state.generation, progress: updated },
+    };
+  }
+  if (isAction<GenerationSuccessAction>(action, GENERATION_SUCCESS)) {
+    const progress =
+      'progress' in state.generation ? state.generation.progress : [];
+    return {
+      ...state,
+      generation: { phase: 'success', csharp: action.csharp, progress },
+    };
+  }
+  if (isAction<GenerationFailureAction>(action, GENERATION_FAILURE)) {
+    const progress =
+      'progress' in state.generation ? state.generation.progress : [];
+    return {
+      ...state,
+      generation: {
+        phase: 'failure',
+        csharp: action.csharp,
+        message: action.message,
+        progress,
+      },
+    };
+  }
+  if (isAction<CancelGenerationAction>(action, CANCEL_GENERATION)) {
+    return { ...state, generation: { phase: 'idle' } };
   }
   return state;
 };
