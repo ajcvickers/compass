@@ -30,24 +30,49 @@ const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
   },
   {
     value: 'placeholder-java',
-    label: 'Java (coming soon)',
-    description: 'mongodb-driver-sync',
+    label: 'Java',
+    description: 'Coming soon · mongodb-driver-sync',
   },
   {
     value: 'placeholder-python',
-    label: 'Python (coming soon)',
-    description: 'PyMongo',
+    label: 'Python',
+    description: 'Coming soon · PyMongo',
   },
 ];
 
 const groupStyles = css({
   display: 'flex',
   flexWrap: 'wrap',
-  gap: spacing[200],
+  gap: spacing[300],
 });
 
 const introStyles = css({
-  marginBottom: spacing[300],
+  marginBottom: spacing[400],
+});
+
+// RadioBox shrinks its content to whatever its intrinsic width is, so the
+// label and description wrap mid-word in the default layout. A min-width
+// keeps the cards a consistent size and stops the typography from
+// breaking.
+const cardStyles = css({
+  minWidth: '200px',
+});
+
+const labelStyles = css({
+  display: 'block',
+  fontWeight: 600,
+  fontSize: '15px',
+  lineHeight: '20px',
+  whiteSpace: 'nowrap',
+});
+
+const descriptionStyles = css({
+  display: 'block',
+  fontSize: '12px',
+  lineHeight: '16px',
+  marginTop: spacing[100],
+  whiteSpace: 'nowrap',
+  opacity: 0.7,
 });
 
 interface StepLanguageProps {
@@ -78,13 +103,13 @@ export function UnconnectedStepLanguage({
         {LANGUAGE_OPTIONS.map((option) => (
           <RadioBox
             key={option.value}
+            className={cardStyles}
             value={option.value}
             disabled={!option.language}
             checked={option.language === language}
           >
-            <strong>{option.label}</strong>
-            <br />
-            {option.description}
+            <span className={labelStyles}>{option.label}</span>
+            <span className={descriptionStyles}>{option.description}</span>
           </RadioBox>
         ))}
       </RadioBoxGroup>

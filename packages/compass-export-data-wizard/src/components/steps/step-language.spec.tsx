@@ -41,8 +41,10 @@ describe('StepLanguage', function () {
   it('renders the supported and placeholder options', function () {
     renderStep();
     expect(screen.getByText('C# / .NET')).to.exist;
-    expect(screen.getByText('Java (coming soon)')).to.exist;
-    expect(screen.getByText('Python (coming soon)')).to.exist;
+    expect(screen.getByText('Java')).to.exist;
+    expect(screen.getByText('Python')).to.exist;
+    expect(screen.getByText(/Coming soon · mongodb-driver-sync/)).to.exist;
+    expect(screen.getByText(/Coming soon · PyMongo/)).to.exist;
   });
 
   it('clicking a placeholder option does not change the selected language', function () {
