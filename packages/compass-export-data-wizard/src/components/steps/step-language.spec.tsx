@@ -23,9 +23,7 @@ function renderStep() {
 }
 
 function inputByValue(value: string): HTMLInputElement | null {
-  return document.querySelector(
-    `input[value="${value}"]`
-  ) as HTMLInputElement | null;
+  return document.querySelector(`input[value="${value}"]`);
 }
 
 describe('StepLanguage', function () {

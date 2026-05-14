@@ -55,6 +55,7 @@ const GO_TO_STEP = 'export-data-wizard/GO_TO_STEP' as const;
 const NEXT_STEP = 'export-data-wizard/NEXT_STEP' as const;
 const PREV_STEP = 'export-data-wizard/PREV_STEP' as const;
 const SELECT_LANGUAGE = 'export-data-wizard/SELECT_LANGUAGE' as const;
+const SET_STYLE = 'export-data-wizard/SET_STYLE' as const;
 
 export interface OpenWizardAction {
   type: typeof OPEN_WIZARD;
@@ -84,13 +85,19 @@ export interface SelectLanguageAction {
   language: WizardLanguage;
 }
 
+export interface SetStyleAction {
+  type: typeof SET_STYLE;
+  style: CSharpStyle;
+}
+
 export type WizardAction =
   | OpenWizardAction
   | CloseWizardAction
   | GoToStepAction
   | NextStepAction
   | PrevStepAction
-  | SelectLanguageAction;
+  | SelectLanguageAction
+  | SetStyleAction;
 
 export function openWizard({
   inputMql,
@@ -120,6 +127,10 @@ export function prevStep(): PrevStepAction {
 
 export function selectLanguage(language: WizardLanguage): SelectLanguageAction {
   return { type: SELECT_LANGUAGE, language };
+}
+
+export function setStyle(style: CSharpStyle): SetStyleAction {
+  return { type: SET_STYLE, style };
 }
 
 function stepIndex(step: WizardStep): number {
@@ -163,6 +174,9 @@ export const wizardReducer: Reducer<WizardState, Action> = (
   }
   if (isAction<SelectLanguageAction>(action, SELECT_LANGUAGE)) {
     return { ...state, language: action.language };
+  }
+  if (isAction<SetStyleAction>(action, SET_STYLE)) {
+    return { ...state, options: { ...state.options, style: action.style } };
   }
   return state;
 };

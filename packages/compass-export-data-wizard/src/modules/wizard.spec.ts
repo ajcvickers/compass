@@ -11,6 +11,7 @@ import {
   openWizard,
   prevStep,
   selectLanguage,
+  setStyle,
   wizardReducer,
 } from './wizard';
 
@@ -151,6 +152,31 @@ describe('wizardReducer', function () {
         selectLanguage('csharp')
       );
       expect(state.language).to.equal('csharp');
+    });
+  });
+
+  describe('setStyle', function () {
+    it('records the chosen style on state.options.style', function () {
+      const state = wizardReducer(
+        wizardReducer(
+          undefined,
+          openWizard({ inputMql: '[]', namespace: 'a.b' })
+        ),
+        setStyle('builders')
+      );
+      expect(state.options.style).to.equal('builders');
+    });
+
+    it('preserves other state when changing style', function () {
+      let state = wizardReducer(
+        undefined,
+        openWizard({ inputMql: '[{ $match: {} }]', namespace: 'a.b' })
+      );
+      state = wizardReducer(state, selectLanguage('csharp'));
+      state = wizardReducer(state, setStyle('linq'));
+      expect(state.language).to.equal('csharp');
+      expect(state.inputMql).to.equal('[{ $match: {} }]');
+      expect(state.options.style).to.equal('linq');
     });
   });
 });
