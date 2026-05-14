@@ -64,6 +64,44 @@ disabled state behaviourally — try to click the option and assert the
 state doesn't change — or skip the assertion entirely if a click-through
 test elsewhere already covers it.
 
+## `RadioBox` lays children out in an inline row
+
+If you put two block-level elements as direct children of a RadioBox
+hoping they'll stack:
+
+```tsx
+// ❌ both render side by side regardless of display:block
+<RadioBox value="x">
+  <span className={css({ display: 'block' })}>Title</span>
+  <span className={css({ display: 'block' })}>Description</span>
+</RadioBox>
+```
+
+RadioBox's children container uses an inline / flex-row layout that wins
+over `display: block` on the spans. Wrap them in one flex-column container
+of your own — RadioBox sees a single child, the stacking is controlled
+inside your element:
+
+```tsx
+// ✅
+const stack = css({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: spacing[100],
+});
+<RadioBox value="x">
+  <div className={stack}>
+    <span>Title</span>
+    <span>Description</span>
+  </div>
+</RadioBox>;
+```
+
+Also: `RadioBox` shrinks to its content's intrinsic width, so for card-style
+options you almost always want a `minWidth` on the box itself via
+`className` — otherwise the text wraps mid-word the moment the modal is
+narrow.
+
 ## `TextArea` requires `label` (or labelledby+id), not just `aria-label`
 
 The `BaseTextAreaProps` type marks `aria-labelledby` as required when no
