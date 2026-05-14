@@ -62,3 +62,17 @@ them to the highest range used elsewhere in the monorepo. When adding a
 dependency manually, search an existing workspace's `package.json` for
 the same name and copy its version range — keeps `npm run depalign`
 happy and matches whatever the script would have produced.
+
+## Cross-workspace imports resolve through `dist/`, not `src/`
+
+When package B imports an export from package A in the same monorepo,
+TypeScript resolves it through A's `main` / `types` fields — which point
+at `dist/`. If you add a new export to A's `src/index.ts` and try to
+import it from B without recompiling A first, the typecheck fails with
+"no exported member".
+
+Workaround: `npm run compile --workspace=@mongodb-js/<A>` before working
+on B, or `lerna run compile --since origin/HEAD --stream` after any
+shared-package edit. The `compass:main` / `compass:exports` fields point
+at TS sources but only Compass's own build pipeline honours them; `tsc`
+and mocha both go through the standard `main`.

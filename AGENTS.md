@@ -213,17 +213,24 @@ When drafting git commit messages or GitHub pull requests for this repository, f
 
 ## Agent notes
 
-Non-obvious repository quirks that future agents will run into are
-captured in [docs/agent-notes/](docs/agent-notes/). Consult them when
-the matching task surfaces — they exist so the same dead-ends don't
-have to be re-discovered:
+Non-obvious repository quirks and integration patterns that future
+agents will run into are captured in [docs/agent-notes/](docs/agent-notes/).
+Consult them when the matching task surfaces — they exist so the same
+dead-ends don't have to be re-discovered:
 
+- [AI integration](docs/agent-notes/ai-integration.md) — **the Atlas
+  AI gateway requires forced tool calls**; how to build a
+  `LanguageModel`; model version pinning; preconditions.
+- [Plugin patterns](docs/agent-notes/plugin-patterns.md) — registration,
+  `activatePlugin` shape, local vs global app registry, redux-thunk
+  service injection, telemetry events, testing.
 - [LeafyGreen UI quirks](docs/agent-notes/leafygreen-ui-quirks.md) —
   `aria-disabled` on buttons, modal-open detection, RadioBox testing
-  workarounds.
+  workarounds, `TextArea` label requirement, `Code` copy behaviour.
 - [Monorepo scaffolding](docs/agent-notes/monorepo-scaffolding.md) —
   bugs in `create-workspace.js`, `check-peer-deps` and `node:` imports,
-  the `no-plain-object-records` ESLint rule.
+  the `no-plain-object-records` ESLint rule, cross-workspace imports
+  resolve through `dist/`.
 - [Testing conventions](docs/agent-notes/testing-conventions.md) —
   user-event v13 synchronous API, IPC round-trip testing trade-offs.
 
