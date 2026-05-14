@@ -11,3 +11,20 @@ export {
 
 export { EXAMPLES } from './example-corpus';
 export { topKExamples } from './example-retriever';
+
+export { extractCSharp } from './llm-response-parser';
+
+export type {
+  TranslatorClient,
+  TranslatorMessage,
+  TranslatorRequest,
+  TranslatorResponse,
+  TranslatorRole,
+} from './translator-client';
+
+export type {
+  RepairHistoryEntry,
+  TranslateOptions,
+  TranslateResult,
+} from './translate';
+export { translate } from './translate';
