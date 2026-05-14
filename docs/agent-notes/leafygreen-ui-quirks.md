@@ -63,3 +63,18 @@ Asserting on the input's HTML `disabled` attribute isn't reliable. Verify
 disabled state behaviourally — try to click the option and assert the
 state doesn't change — or skip the assertion entirely if a click-through
 test elsewhere already covers it.
+
+## `TextArea` requires `label` (or labelledby+id), not just `aria-label`
+
+The `BaseTextAreaProps` type marks `aria-labelledby` as required when no
+`label` prop is provided. Passing `aria-label="foo"` alone fails the
+typecheck. Prefer the `label` prop:
+
+```tsx
+<TextArea label="POCO source" value={...} onChange={...} />
+```
+
+## `Code` does not accept a `copyable` prop
+
+The LeafyGreen `Code` component renders a copy button by default — there
+is no `copyable` prop and the `CodeProps` type rejects one. Don't add it.
