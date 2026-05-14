@@ -10,7 +10,7 @@ export type DotnetAvailability =
 export type DotnetExec = (
   file: string,
   args: readonly string[],
-  options?: { timeout?: number }
+  options?: { timeout?: number; cwd?: string }
 ) => Promise<{ stdout: string | Buffer; stderr: string | Buffer }>;
 
 export interface CheckDotnetOptions {
