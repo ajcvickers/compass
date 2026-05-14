@@ -8,3 +8,6 @@ export {
   buildRepairUserMessage,
   buildPocoInferrerUserMessage,
 } from './prompts';
+
+export { EXAMPLES } from './example-corpus';
+export { topKExamples } from './example-retriever';
