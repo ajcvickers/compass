@@ -28,3 +28,16 @@ export type {
   TranslateResult,
 } from './translate';
 export { translate } from './translate';
+
+export type { RepairDiagnostic } from './diagnostic-formatter';
+export { formatDiagnosticsForLlm } from './diagnostic-formatter';
+
+export type {
+  Compiler,
+  CompileOutcome,
+  RepairLoopOptions,
+  RepairLoopProgress,
+  RepairLoopResult,
+  RepairTier,
+} from './repair-loop';
+export { repairLoop } from './repair-loop';
