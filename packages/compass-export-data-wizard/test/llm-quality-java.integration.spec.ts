@@ -38,7 +38,7 @@ const MONGO_URI = process.env.LLM_TEST_MONGODB_URI;
 const MONGO_DB = process.env.LLM_TEST_MONGODB_DB ?? 'sample_mflix';
 const MONGO_COLLECTION = process.env.LLM_TEST_MONGODB_COLLECTION ?? 'movies';
 
-const JAVA_STYLES = ['document', 'pojo'] as const;
+const ALL_JAVA_STYLES = ['document', 'pojo'] as const;
 
 (ENABLED ? describe : describe.skip)(
   'Export Data Wizard — LLM quality (integration, java)',
@@ -74,7 +74,8 @@ const JAVA_STYLES = ['document', 'pojo'] as const;
 
     for (const fixture of PIPELINE_FIXTURES) {
       describe(fixture.id, function () {
-        for (const style of JAVA_STYLES) {
+        const styles = fixture.javaStyles ?? ALL_JAVA_STYLES;
+        for (const style of styles) {
           describe(`style=${style}`, function () {
             let result: Awaited<ReturnType<typeof runCodegen>>;
 

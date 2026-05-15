@@ -1,4 +1,7 @@
-import type { CSharpStyle } from '@mongodb-js/compass-export-codegen';
+import type {
+  CSharpStyle,
+  JavaStyle,
+} from '@mongodb-js/compass-export-codegen';
 
 export interface PipelineFixture {
   // Stable id used as the test name and the response-cache namespace.
@@ -15,11 +18,16 @@ export interface PipelineFixture {
   normalizedPipelineJson: string;
   // Operator tags for retrieval scoring. Matches the POC's `operators` array.
   operators: string[];
-  // Which styles this fixture is expected to compile under. Subset of:
-  //   'bson' | 'builders' | 'linq'
+  // Which C# styles this fixture is expected to compile under.
   // Some pipelines (e.g. $facet, $bucketAuto) the LINQ provider can't reach;
   // mark them as skip-for-linq.
   styles: readonly CSharpStyle[];
+  // Which Java styles this fixture is expected to compile under. Defaults
+  // to ['document', 'pojo'] when omitted. Some pipelines (e.g. $facet) have
+  // no typed `Aggregates` helper, so the pojo idiom inevitably collapses to
+  // `new Document(...)` — strip pojo from those fixtures' javaStyles so the
+  // idiom check doesn't false-positive.
+  javaStyles?: readonly JavaStyle[];
   // Optional hand-written Result POCO. When supplied, the harness passes it
   // through as `outputPocoSource` so the LLM is told to return
   // `IEnumerable<Result>` directly rather than projecting to BsonDocument
@@ -298,7 +306,9 @@ public class Result
     operators: ['$lookup', '$facet', '$unwind', '$group', '$sum', '$size'],
     // $facet has no Builders helper; the typed chain inevitably collapses to
     // a single AppendStage<BsonDocument> for the facet stage, so Builders
-    // can't express anything more idiomatic than the BSON style would.
+    // can't express anything more idiomatic than the BSON style would. The
+    // same logic applies to Java pojo — no `Aggregates.facet(...)`.
     styles: ['bson'],
+    javaStyles: ['document'],
   },
 ];
