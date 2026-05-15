@@ -9,6 +9,20 @@ integration tests that drive `runCodegen` against the real Atlas AI
 gateway and the real .NET SDK to measure whether the generated code
 actually compiles. They're skipped by default.
 
+## What gets checked
+
+Each (fixture, style) pair runs codegen once and then asserts three
+independent dimensions against the same emitted source:
+
+1. **Compile**: the wrapped C# builds against MongoDB.Driver 3.x.
+2. **Idiom**: the source uses the requested style — `Builders<Doc>.`
+   or typed-Doc lambdas for `style=builders`, `AsQueryable()` for
+   `style=linq`, raw `new BsonDocument(...)` stages for `style=bson`.
+   Catches the LLM falling back to a different style.
+3. **Result equivalence** _(opt-in)_: runs the generated C# against a
+   live MongoDB and diffs its output against the MQL pipeline run via
+   the Node driver. Skipped unless `LLM_TEST_MONGODB_URI` is set.
+
 ## Running the LLM quality tests
 
 ```sh
@@ -20,6 +34,29 @@ on the `X-Request-Origin: mongodb-compass` header and a Compass-shaped
 `User-Agent`, both of which the test shim sets automatically. Production
 Compass requests show this clearly in DevTools: no `Cookie`, an empty
 `Authorization`, and the request still returns 200.
+
+### Enabling result equivalence
+
+The result-equivalence `it` is skipped per-test unless
+`LLM_TEST_MONGODB_URI` is set. Point it at a MongoDB with `sample_mflix`
+loaded — Atlas, a local mongod, anything reachable from the runner:
+
+```sh
+ENABLE_LLM_TESTS=1 \
+  LLM_TEST_MONGODB_URI=mongodb://localhost:27017 \
+  npm test --workspace=@mongodb-js/compass-export-data-wizard
+```
+
+Defaults assume `sample_mflix.movies`. Override with
+`LLM_TEST_MONGODB_DB` and `LLM_TEST_MONGODB_COLLECTION`.
+
+For each (fixture, style) the runner writes a tiny `dotnet` project
+around the generated `Query.cs`, executes it against the live database,
+and serializes results as canonical extended JSON. The baseline runs
+the same pipeline through the Node `mongodb` driver and serializes the
+same way. Document key order is normalized (anonymous-type C# results
+serialize in declaration order); array order is significant — every
+fixture ends in `$sort`, `$count`, or `$facet`.
 
 `MONGODB_KNOWLEDGE_URL` overrides the gateway URL; it defaults to
 `https://knowledge.mongodb.com/api/v1` (prod). Set it to point at

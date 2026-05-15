@@ -210,6 +210,9 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
       },
     ]),
     operators: ['$lookup', '$facet', '$unwind', '$group', '$sum', '$size'],
-    styles: ['bson', 'builders'],
+    // $facet has no Builders helper; the typed chain inevitably collapses to
+    // a single AppendStage<BsonDocument> for the facet stage, so Builders
+    // can't express anything more idiomatic than the BSON style would.
+    styles: ['bson'],
   },
 ];

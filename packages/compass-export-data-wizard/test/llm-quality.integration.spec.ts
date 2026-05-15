@@ -13,6 +13,10 @@ import {
   createTestAtlasService,
   hasLlmTestCredentials,
 } from './helpers/atlas-shim';
+import { checkStyle } from './helpers/style-signature';
+import { runMqlBaseline } from './helpers/mongo-baseline';
+import { runGeneratedCSharp } from './helpers/dotnet-runner';
+import { compareCanonicalEjson } from './helpers/canonical-compare';
 
 // Env-gated quality harness. Drives runCodegen against the real Atlas AI
 // gateway and the real .NET SDK for each fixture pipeline, asserting the
@@ -25,6 +29,13 @@ import {
 
 const ENABLED = process.env.ENABLE_LLM_TESTS === '1';
 const CACHE_DIR = path.resolve(__dirname, '..', '.cache-llm');
+
+// Optional second gate: run the generated C# against a live MongoDB and
+// compare its results to running the same MQL pipeline directly via the
+// Node driver. Skipped per-test when LLM_TEST_MONGODB_URI is unset.
+const MONGO_URI = process.env.LLM_TEST_MONGODB_URI;
+const MONGO_DB = process.env.LLM_TEST_MONGODB_DB ?? 'sample_mflix';
+const MONGO_COLLECTION = process.env.LLM_TEST_MONGODB_COLLECTION ?? 'movies';
 
 (ENABLED ? describe : describe.skip)(
   'Export Data Wizard — LLM quality (integration)',
@@ -76,41 +87,128 @@ const CACHE_DIR = path.resolve(__dirname, '..', '.cache-llm');
     for (const fixture of PIPELINE_FIXTURES) {
       describe(fixture.id, function () {
         for (const style of fixture.styles) {
-          it(`compiles for style=${style}`, async function () {
-            const result = await runCodegen({
-              rawMql: fixture.mql,
-              normalizedPipelineJson: fixture.normalizedPipelineJson,
-              style,
-              // BSON-style codegen targets IMongoCollection<BsonDocument> and
-              // doesn't need a POCO. Builders/LINQ need one to back the
-              // typed driver chain — supply the shared movies POCO so the
-              // wrapper has `Doc` in scope.
-              pocoSource: style === 'bson' ? undefined : MOVIES_POCO,
-              queryOperators: new Set(fixture.operators),
-              primary: {
-                client: translator,
-                maxAttempts: 3,
-                name: 'primary',
-              },
-              compile: async (csharp): Promise<CompileOutcome> => {
-                const r = await compileCSharp({
-                  sources: [
-                    { filename: 'Generated/Query.cs', content: csharp },
-                  ],
-                  packages: [{ name: 'MongoDB.Driver', version: '3.0.0' }],
-                });
-                return { success: r.success, diagnostics: r.diagnostics };
-              },
+          describe(`style=${style}`, function () {
+            // Run codegen once per (fixture, style). Subsequent `it`s assert
+            // independent dimensions (compile, idiom, result equivalence)
+            // against the same generated source so each failure tells you
+            // exactly which axis broke.
+            let result: Awaited<ReturnType<typeof runCodegen>>;
+
+            before(async function () {
+              result = await runCodegen({
+                rawMql: fixture.mql,
+                normalizedPipelineJson: fixture.normalizedPipelineJson,
+                style,
+                // BSON-style codegen targets IMongoCollection<BsonDocument>
+                // and doesn't need a POCO. Builders/LINQ need one to back
+                // the typed driver chain — supply the shared movies POCO
+                // so the wrapper has `Doc` in scope.
+                pocoSource: style === 'bson' ? undefined : MOVIES_POCO,
+                queryOperators: new Set(fixture.operators),
+                primary: {
+                  client: translator,
+                  maxAttempts: 3,
+                  name: 'primary',
+                },
+                compile: async (csharp): Promise<CompileOutcome> => {
+                  const r = await compileCSharp({
+                    sources: [
+                      { filename: 'Generated/Query.cs', content: csharp },
+                    ],
+                    packages: [{ name: 'MongoDB.Driver', version: '3.0.0' }],
+                  });
+                  return { success: r.success, diagnostics: r.diagnostics };
+                },
+              });
             });
 
-            if (!result.success) {
-              logFailure(fixture.id, style, result);
-            }
+            it('compiles', function () {
+              if (!result.success) {
+                logFailure(fixture.id, style, result);
+              }
+              expect(
+                result.success,
+                `${fixture.id} (${style}) did not compile — see console for diagnostics`
+              ).to.equal(true);
+            });
 
-            expect(
-              result.success,
-              `${fixture.id} (${style}) did not compile — see console for diagnostics`
-            ).to.equal(true);
+            it('uses the requested style idiom', function () {
+              const check = checkStyle(result.csharp, style);
+              if (!check.ok) {
+                // eslint-disable-next-line no-console
+                console.log(
+                  `\n=== Idiom mismatch: ${fixture.id} [${style}] ===\n` +
+                    `${check.reason}\n` +
+                    `--- Generated source ---\n${result.csharp}`
+                );
+              }
+              expect(
+                check.ok,
+                `${fixture.id} (${style}): ${check.reason ?? 'idiom mismatch'}`
+              ).to.equal(true);
+            });
+
+            it('matches the MQL baseline results', async function () {
+              if (!MONGO_URI) {
+                // eslint-disable-next-line no-invalid-this
+                this.skip();
+              }
+              if (!result.success) {
+                // eslint-disable-next-line no-invalid-this
+                this.skip();
+              }
+              // dotnet build + run is the long pole here.
+              // eslint-disable-next-line no-invalid-this
+              this.timeout(240_000);
+
+              const [expected, actual] = await Promise.all([
+                runMqlBaseline({
+                  uri: MONGO_URI!,
+                  dbName: MONGO_DB,
+                  collectionName: MONGO_COLLECTION,
+                  pipelineJson: fixture.normalizedPipelineJson,
+                }),
+                runGeneratedCSharp({
+                  csharp: result.csharp,
+                  style,
+                  uri: MONGO_URI!,
+                  dbName: MONGO_DB,
+                  collectionName: MONGO_COLLECTION,
+                }),
+              ]);
+
+              if (!actual.success) {
+                // eslint-disable-next-line no-console
+                console.log(
+                  `\n=== Runtime failure: ${fixture.id} [${style}] ===\n` +
+                    `--- dotnet output ---\n${actual.rawOutput}\n` +
+                    `--- Generated source ---\n${result.csharp}`
+                );
+              }
+              expect(
+                actual.success,
+                `${fixture.id} (${style}): generated C# failed to execute — see console`
+              ).to.equal(true);
+
+              const cmp = compareCanonicalEjson(expected, actual.results);
+              if (!cmp.ok) {
+                // eslint-disable-next-line no-console
+                console.log(
+                  `\n=== Result mismatch: ${fixture.id} [${style}] ===\n` +
+                    `${cmp.reason}\n` +
+                    `--- Expected (${expected.length}) ---\n${expected.join(
+                      '\n'
+                    )}\n` +
+                    `--- Actual (${
+                      actual.results.length
+                    }) ---\n${actual.results.join('\n')}`
+                );
+              }
+              expect(
+                cmp.ok,
+                `${fixture.id} (${style}): ${cmp.reason ?? 'result mismatch'}`
+              ).to.equal(true);
+            });
           });
         }
       });
