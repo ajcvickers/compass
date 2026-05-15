@@ -76,3 +76,29 @@ on B, or `lerna run compile --since origin/HEAD --stream` after any
 shared-package edit. The `compass:main` / `compass:exports` fields point
 at TS sources but only Compass's own build pipeline honours them; `tsc`
 and mocha both go through the standard `main`.
+
+### Tests pass against stale dist; the running app does not
+
+**This bites silently and is the most expensive form of the gotcha.**
+Mocha (via the `mocha-config-compass` preset) resolves these imports
+through `compass:main`, so it reads A's `src/` directly. Webpack inside
+the Compass app, however, follows the standard `main` and reads A's
+`dist/`. The asymmetry means a green test suite proves nothing about
+the running app when you've only edited A's source.
+
+Symptoms: `npm test --workspace=B` passes; `npm run start` shows the
+old behaviour with no errors, no warnings, no HMR notice. You spend an
+hour debugging the new code, eventually paste the emitted output into
+a chat with someone, and they ask whether you've recompiled the
+upstream package. You have not.
+
+After editing a shared package, always:
+
+```sh
+npm run compile --workspace=@mongodb-js/<changed-package>
+# and any downstream packages that re-export from it
+```
+
+Then restart Compass (HMR doesn't pick up `dist/` changes on its own).
+For deeper chains, `lerna run compile --since origin/HEAD --stream` is
+the safer hammer.
