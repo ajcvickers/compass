@@ -13,18 +13,20 @@ actually compiles. They're skipped by default.
 
 ```sh
 ENABLE_LLM_TESTS=1 \
-MONGODB_KNOWLEDGE_TOKEN=<bearer> \
-MONGODB_KNOWLEDGE_URL=https://knowledge-dev.mongodb.com/api/v1 \
+MONGODB_KNOWLEDGE_COOKIE='<full Cookie header value>' \
 npm test --workspace=@mongodb-js/compass-export-data-wizard
 ```
 
-`MONGODB_KNOWLEDGE_URL` defaults to `https://knowledge-dev.mongodb.com/api/v1`
-— omit it unless you want to point at staging or prod.
+`MONGODB_KNOWLEDGE_URL` overrides the gateway URL; it defaults to
+`https://knowledge.mongodb.com/api/v1` (prod). Compass's dev/staging
+builds point at `knowledge-dev` / `knowledge-staging`; if you want to hit
+those, set this and use cookies from the matching domain.
 
-## Getting a bearer token
+## Getting the auth cookie
 
-The gateway authenticates via OIDC, so there's no API key — you have to
-extract a short-lived token from a signed-in Compass session:
+The gateway doesn't honour OIDC bearer tokens — auth comes from
+MongoDB.com session cookies. Extract them from a signed-in Compass
+session:
 
 1. Run Compass locally with `npm run start` and sign in to Atlas.
 2. Open DevTools (Settings → "Enable DevTools" → View → "Toggle DevTools").
@@ -32,10 +34,16 @@ extract a short-lived token from a signed-in Compass session:
    query bar.
 4. In the Network tab, find a request to `/api/v1/responses` on
    `knowledge*.mongodb.com`.
-5. Copy the `Authorization: Bearer <token>` header value.
+5. In Request Headers, copy the **entire value** after `Cookie:` (it
+   will be one long string of `name=value; name=value; ...`).
+6. Export it as `MONGODB_KNOWLEDGE_COOKIE`.
 
-Tokens expire after a few hours; refresh by triggering another AI feature
-and copying again.
+Cookies expire — refresh by repeating from step 3 when calls start
+failing with 401/403.
+
+> ⚠️ The cookie grants access to your MongoDB Atlas account. Don't
+> commit it, don't paste it in chat, don't log it. Treat it like a
+> password.
 
 ## The response cache
 
