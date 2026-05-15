@@ -73,6 +73,11 @@ export async function runGeneratedJava(
           '-q',
           '-e',
           '-DskipTests',
+          // `exec:java` runs against the compiled-classes directory and
+          // doesn't trigger `compile` itself. Without an explicit
+          // `compile` phase ahead of it the JVM bails with
+          // ClassNotFoundException for the entry class.
+          'compile',
           'exec:java',
           '-Dexec.mainClass=compass.generated.Main',
           `-Dexec.args=${options.uri} ${options.dbName} ${options.collectionName}`,
