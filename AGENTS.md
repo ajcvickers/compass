@@ -233,6 +233,9 @@ dead-ends don't have to be re-discovered:
   resolve through `dist/`.
 - [Testing conventions](docs/agent-notes/testing-conventions.md) —
   user-event v13 synchronous API, IPC round-trip testing trade-offs.
+- [Python codegen](docs/agent-notes/python-codegen.md) — `pip --user`
+  PATH gotcha, mypy strict-mode rejecting heterogeneous dict literals,
+  why we shipped `dict` style before `typed`.
 
 When you discover another non-obvious gotcha worth saving, add (or
 extend) a file in `docs/agent-notes/` and link it from this list.
