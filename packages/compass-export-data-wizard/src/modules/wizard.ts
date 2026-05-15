@@ -24,6 +24,12 @@ export interface WizardOptions {
   // step-options screen swaps the available choices based on the selected
   // language.
   style: WizardStyle;
+  // Dev / demo toggle: skip the deterministic transpiler path and route
+  // every request through the LLM. Lets us inspect what the model
+  // produces for pipelines the deterministic path would otherwise handle
+  // silently. Off by default — production users want the fast / free
+  // deterministic path.
+  forceLlm: boolean;
 }
 
 export type WizardStyle = CSharpStyle | PythonStyle;
@@ -90,7 +96,7 @@ export const INITIAL_STATE: WizardState = {
   inputMql: '',
   step: 'language',
   language: null,
-  options: { style: 'bson' },
+  options: { style: 'bson', forceLlm: false },
   pocoSource: '',
   pocoSourceUserEdited: false,
   pocoInference: { phase: 'idle' },
@@ -106,6 +112,7 @@ const NEXT_STEP = 'export-data-wizard/NEXT_STEP' as const;
 const PREV_STEP = 'export-data-wizard/PREV_STEP' as const;
 const SELECT_LANGUAGE = 'export-data-wizard/SELECT_LANGUAGE' as const;
 const SET_STYLE = 'export-data-wizard/SET_STYLE' as const;
+const SET_FORCE_LLM = 'export-data-wizard/SET_FORCE_LLM' as const;
 const SET_POCO_SOURCE = 'export-data-wizard/SET_POCO_SOURCE' as const;
 const START_GENERATION = 'export-data-wizard/START_GENERATION' as const;
 const APPEND_PROGRESS = 'export-data-wizard/APPEND_PROGRESS' as const;
@@ -157,6 +164,11 @@ export interface SelectLanguageAction {
 export interface SetStyleAction {
   type: typeof SET_STYLE;
   style: WizardStyle;
+}
+
+export interface SetForceLlmAction {
+  type: typeof SET_FORCE_LLM;
+  forceLlm: boolean;
 }
 
 export interface SetPocoSourceAction {
@@ -229,6 +241,7 @@ export type WizardAction =
   | PrevStepAction
   | SelectLanguageAction
   | SetStyleAction
+  | SetForceLlmAction
   | SetPocoSourceAction
   | StartGenerationAction
   | AppendProgressAction
@@ -275,6 +288,10 @@ export function selectLanguage(language: WizardLanguage): SelectLanguageAction {
 
 export function setStyle(style: WizardStyle): SetStyleAction {
   return { type: SET_STYLE, style };
+}
+
+export function setForceLlm(forceLlm: boolean): SetForceLlmAction {
+  return { type: SET_FORCE_LLM, forceLlm };
 }
 
 export function setPocoSource(pocoSource: string): SetPocoSourceAction {
@@ -403,6 +420,12 @@ export const wizardReducer: Reducer<WizardState, Action> = (
   }
   if (isAction<SetStyleAction>(action, SET_STYLE)) {
     return { ...state, options: { ...state.options, style: action.style } };
+  }
+  if (isAction<SetForceLlmAction>(action, SET_FORCE_LLM)) {
+    return {
+      ...state,
+      options: { ...state.options, forceLlm: action.forceLlm },
+    };
   }
   if (isAction<SetPocoSourceAction>(action, SET_POCO_SOURCE)) {
     return {

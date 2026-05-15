@@ -2,12 +2,14 @@ import React from 'react';
 import { connect } from 'react-redux';
 import {
   Body,
+  Checkbox,
   RadioBox,
   RadioBoxGroup,
   css,
   spacing,
 } from '@mongodb-js/compass-components';
 import {
+  setForceLlm,
   setStyle,
   type WizardLanguage,
   type WizardState,
@@ -98,16 +100,40 @@ const descriptionStyles = css({
   opacity: 0.7,
 });
 
+// Whether the current (language, style) pair has a deterministic transpiler
+// path that the user could plausibly want to skip. Other (language, style)
+// combinations always go through the LLM, so the toggle would be a no-op
+// and we hide it.
+function hasDeterministicPath(
+  language: WizardLanguage | null,
+  style: WizardStyle
+): boolean {
+  if (language === 'csharp' && style === 'bson') return true;
+  if (language === 'python' && style === 'dict') return true;
+  return false;
+}
+
+const forceLlmRowStyles = css({
+  marginTop: spacing[400],
+  display: 'flex',
+  flexDirection: 'column',
+  gap: spacing[100],
+});
+
 interface StepOptionsProps {
   language: WizardLanguage | null;
   style: WizardStyle;
+  forceLlm: boolean;
   onSetStyle: (style: WizardStyle) => void;
+  onSetForceLlm: (forceLlm: boolean) => void;
 }
 
 export function UnconnectedStepOptions({
   language,
   style,
+  forceLlm,
   onSetStyle,
+  onSetForceLlm,
 }: StepOptionsProps) {
   const options = styleOptionsFor(language);
   const validValues = new Set(options.map((o) => o.value));
@@ -138,6 +164,18 @@ export function UnconnectedStepOptions({
           </RadioBox>
         ))}
       </RadioBoxGroup>
+
+      {hasDeterministicPath(language, style) && (
+        <div className={forceLlmRowStyles}>
+          <Checkbox
+            data-testid="wizard-options-force-llm"
+            checked={forceLlm}
+            onChange={(e) => onSetForceLlm(e.target.checked)}
+            label="Skip the deterministic transpiler"
+            description="Forces the LLM to generate the code even though this style has a deterministic path. Slower and uses gateway credits — useful for prompt iteration or demos."
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -146,8 +184,10 @@ export const StepOptions = connect(
   (state: WizardState) => ({
     language: state.language,
     style: state.options.style,
+    forceLlm: state.options.forceLlm,
   }),
   {
     onSetStyle: setStyle,
+    onSetForceLlm: setForceLlm,
   }
 )(UnconnectedStepOptions);

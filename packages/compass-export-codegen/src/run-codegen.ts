@@ -40,6 +40,11 @@ export interface RunCodegenOptions {
   // omitted, defaults to 'Result' if outputPocoSource is supplied, else
   // 'BsonDocument'.
   resultTypeName?: string;
+  // Force the LLM repair loop even when a deterministic path exists for
+  // this (language, style). Useful for prompt iteration and for
+  // demonstrating LLM emissions on pipelines the deterministic transpiler
+  // handles silently. Off by default.
+  forceLlm?: boolean;
 
   primary: RepairTier;
   escalation?: RepairTier;
@@ -94,8 +99,9 @@ export async function runCodegen(
   // BsonDocument / dict pipelines directly from bson-transpilers' shell
   // target, so the implementation is shared.
   const isDeterministicEligible =
-    (language === 'csharp' && options.style === 'bson') ||
-    (language === 'python' && options.style === 'dict');
+    !options.forceLlm &&
+    ((language === 'csharp' && options.style === 'bson') ||
+      (language === 'python' && options.style === 'dict'));
 
   if (isDeterministicEligible) {
     options.onProgress?.({ phase: 'deterministic-translating' });

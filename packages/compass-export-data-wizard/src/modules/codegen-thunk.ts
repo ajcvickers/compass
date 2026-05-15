@@ -62,6 +62,7 @@ export function runCodegenThunk(): WizardThunkAction<Promise<void>> {
         // (or for BSON / Python dict style, where it's never run). runCodegen
         // treats that as "no Result POCO available".
         outputPocoSource: state.outputPocoSource || undefined,
+        forceLlm: state.options.forceLlm,
         primary: {
           client: services.translatorClient,
           maxAttempts: 3,
