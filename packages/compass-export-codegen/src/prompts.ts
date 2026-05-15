@@ -497,15 +497,30 @@ expression-tree lambdas, so \`Filters.eq("rated", ...)\` is the typed
 idiom even on a typed collection. Type-safety is on the cursor element,
 not the pipeline construction.
 
-When the pipeline preserves the input shape ($match / $sort / $limit /
-$skip only), the result type is \`Doc\` and \`.into(new ArrayList<>())\`
-returns \`List<Doc>\` directly. When the pipeline transforms shape
-($group, $project to a new shape, $facet, ...), pass the result class
-as the second argument to \`collection.aggregate(pipeline, Result.class)\`
-(or \`Document.class\` if no Result POJO is in scope).
+## Return shape
+The wrapper signature pins the return-element type. You MUST match it
+via the second argument to \`collection.aggregate(...)\`:
 
-Materialize with \`.into(new ArrayList<>())\` — the wrapper imports
-\`java.util.ArrayList\` and \`java.util.List\`.`;
+- \`List<Doc>\` (shape-preserving pipeline, no Result POJO):
+    \`return collection.aggregate(pipeline).into(new ArrayList<>());\`
+- \`List<Result>\` (a \`Result\` POJO is in scope — see the
+  \`## Available Result POJO\` section):
+    \`return collection.aggregate(pipeline, Result.class).into(new ArrayList<>());\`
+- \`List<Document>\` (shape changes but no Result POJO is supplied —
+  matches the wrapper's default fallback):
+    \`return collection.aggregate(pipeline, Document.class).into(new ArrayList<>());\`
+
+**Critical:** if the wrapper's return-element type is anything other
+than \`Doc\`, you MUST pass the matching \`.class\` as the second
+\`aggregate(...)\` arg. Without it the cursor element stays \`Doc\` and
+\`.into(new ArrayList<>())\` returns \`List<Doc>\`, which doesn't fit the
+wrapper's \`List<Document>\` / \`List<Result>\` return type and the
+compile fails with "incompatible types: inference variable A has
+incompatible bounds".
+
+Do NOT cast \`collection\` to a raw type to suppress the inference
+error — that just trades the compile failure for a runtime
+type-erasure trap.`;
 
 function buildJavaTranslatorSystemPrompt({
   style,

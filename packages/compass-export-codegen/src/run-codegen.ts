@@ -228,8 +228,11 @@ function resolveResultTypeName(options: RunCodegenOptions): string {
     ) {
       return 'Result';
     }
-    // Shape-preserving pojo pipelines round-trip into Doc.
-    return 'Doc';
+    // Without an output POJO we can't tell whether the pipeline preserves
+    // input shape — fall back to `Document`, matching how C# pojo styles
+    // fall back to BsonDocument. The LLM passes `Document.class` as the
+    // second argument to `collection.aggregate(...)` to retype the cursor.
+    return 'Document';
   }
   // C#
   if (
