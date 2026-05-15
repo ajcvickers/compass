@@ -1,5 +1,6 @@
 import type {
   CSharpStyle,
+  JavaStyle,
   PythonStyle,
 } from '@mongodb-js/compass-export-codegen';
 
@@ -18,11 +19,12 @@ export interface StyleCheck {
 // reject the obvious idiom leaks.
 export function checkStyle(
   source: string,
-  style: CSharpStyle | PythonStyle
+  style: CSharpStyle | PythonStyle | JavaStyle
 ): StyleCheck {
   if (style === 'dict') {
     return checkPythonDict(stripPythonComments(source));
   }
+  // Java's comment syntax is the same as C#'s.
   const stripped = stripComments(source);
   switch (style) {
     case 'bson':
@@ -31,6 +33,10 @@ export function checkStyle(
       return checkBuilders(stripped);
     case 'linq':
       return checkLinq(stripped);
+    case 'document':
+      return checkJavaDocument(stripped);
+    case 'pojo':
+      return checkJavaPojo(stripped);
   }
 }
 
@@ -134,6 +140,58 @@ function checkPythonDict(s: string): StyleCheck {
       ok: false,
       reason:
         'Python dict style must not declare Pydantic BaseModel subclasses — that is the typed idiom',
+    };
+  }
+  return { ok: true };
+}
+
+function checkJavaDocument(s: string): StyleCheck {
+  if (!/new\s+Document\s*\(/.test(s)) {
+    return {
+      ok: false,
+      reason:
+        'Java document style must build pipeline stages as `new Document(...)` — found none',
+    };
+  }
+  if (!/collection\s*\.\s*aggregate\s*\(/.test(s)) {
+    return {
+      ok: false,
+      reason:
+        'Java document style must call `collection.aggregate(...)` — found none',
+    };
+  }
+  // Static-imported Aggregates helpers (`match(`, `group(`, ...) and
+  // `Aggregates.X` are the pojo idiom — they imply a typed pipeline. Flag
+  // either of them.
+  if (/\bAggregates\s*\./.test(s)) {
+    return {
+      ok: false,
+      reason:
+        'Java document style must not call `Aggregates.X(...)` — that is the pojo idiom',
+    };
+  }
+  return { ok: true };
+}
+
+function checkJavaPojo(s: string): StyleCheck {
+  if (!/collection\s*\.\s*aggregate\s*\(/.test(s)) {
+    return {
+      ok: false,
+      reason:
+        'Java pojo style must call `collection.aggregate(...)` — found none',
+    };
+  }
+  if (
+    !/Aggregates\s*\./.test(s) &&
+    !/Filters\s*\./.test(s) &&
+    !/Sorts\s*\./.test(s) &&
+    !/Projections\s*\./.test(s) &&
+    !/Accumulators\s*\./.test(s)
+  ) {
+    return {
+      ok: false,
+      reason:
+        'Java pojo style must use typed helpers from com.mongodb.client.model (`Aggregates`, `Filters`, `Sorts`, `Projections`, `Accumulators`) — found none, looks like a raw Document fallback',
     };
   }
   return { ok: true };

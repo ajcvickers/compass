@@ -102,8 +102,16 @@ Delete `.cache-llm/` to fully reset.
   result equivalence.
 - `helpers/python-runner.ts` — temp Python project + execution for the
   pymongo `dict`-style result equivalence.
+- `helpers/java-runner.ts` — temp Maven project + `mvn exec:java` for
+  the Java `document`-style result equivalence. `pojo` style is
+  validation-only — wiring a per-fixture `Main.java` with the right
+  `MongoCollection<Doc>` generic is a follow-up.
 - `helpers/style-signature.ts` — per-language idiom checks.
 - `llm-quality.integration.spec.ts` — C# harness.
 - `llm-quality-python.integration.spec.ts` — Python harness. Requires
   python3 + mypy + pymongo installed via
   `python3 -m pip install --user mypy pymongo`.
+- `llm-quality-java.integration.spec.ts` — Java harness. Requires a
+  JDK (e.g. `brew install openjdk@21`) and Maven (`brew install
+maven`). The first compile pulls the MongoDB Java driver from Maven
+  Central — be patient.
