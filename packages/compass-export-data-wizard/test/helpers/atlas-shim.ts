@@ -21,6 +21,12 @@ const DEFAULT_GATEWAY_URL = 'https://knowledge.mongodb.com/api/v1';
 // What it does require is that the request looks like it came from a
 // Compass build: the X-Request-Origin header tags it, and the User-Agent
 // has the MongoDBCompass* substring.
+//
+// CRITICAL: do NOT send an Origin or Referer header. Production Compass
+// issues the fetch from the Electron main process (Node), which has no
+// browser Origin — and the gateway's CORS layer accepts that. As soon as
+// you send any Origin value (including localhost), the gateway runs its
+// allowlist check and rejects with 403 `{"error":"Not allowed by CORS"}`.
 const COMPASS_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) MongoDBCompass/0.0.1-test Chrome/138.0.7204.251 ' +
@@ -62,14 +68,8 @@ export function createTestAtlasService(
       if (!headers.has('User-Agent')) {
         headers.set('User-Agent', COMPASS_USER_AGENT);
       }
-      // Mirror Compass's Origin / Referer so the gateway's CORS check
-      // doesn't reject us out of hand.
-      if (!headers.has('Origin')) {
-        headers.set('Origin', 'http://localhost:4242');
-      }
-      if (!headers.has('Referer')) {
-        headers.set('Referer', 'http://localhost:4242/');
-      }
+      // Node's fetch will not add an Origin header on its own. Don't add
+      // one here — see the comment above the COMPASS_USER_AGENT constant.
       // Optional fallbacks if the gateway tightens auth later.
       if (cookie && !headers.has('Cookie')) {
         headers.set('Cookie', cookie);

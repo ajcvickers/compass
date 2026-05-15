@@ -7,7 +7,7 @@ import type {
   TranslatorClient,
 } from '@mongodb-js/compass-export-codegen';
 import { createAtlasTranslatorClient } from '../src/services/translator-client';
-import { PIPELINE_FIXTURES } from './fixtures/pipelines';
+import { MOVIES_POCO, PIPELINE_FIXTURES } from './fixtures/pipelines';
 import { withDiskCache } from './helpers/cached-translator';
 import {
   createTestAtlasService,
@@ -81,6 +81,11 @@ const CACHE_DIR = path.resolve(__dirname, '..', '.cache-llm');
               rawMql: fixture.mql,
               normalizedPipelineJson: fixture.normalizedPipelineJson,
               style,
+              // BSON-style codegen targets IMongoCollection<BsonDocument> and
+              // doesn't need a POCO. Builders/LINQ need one to back the
+              // typed driver chain — supply the shared movies POCO so the
+              // wrapper has `Doc` in scope.
+              pocoSource: style === 'bson' ? undefined : MOVIES_POCO,
               queryOperators: new Set(fixture.operators),
               primary: {
                 client: translator,

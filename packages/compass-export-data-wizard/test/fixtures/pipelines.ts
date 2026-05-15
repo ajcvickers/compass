@@ -5,7 +5,10 @@ export interface PipelineFixture {
   id: string;
   // Human-readable description of what the fixture exercises.
   description: string;
-  // Raw MQL — what the user types into Compass's aggregations tab.
+  // Raw MQL pipeline body — a JavaScript array literal of stage documents.
+  // Production input from the export-to-language modal is the aggregation
+  // pipeline itself (not a wrapped `db.X.aggregate(...)` call), so the
+  // deterministic transpiler and the LLM both receive that shape.
   mql: string;
   // Canonical-JSON form of the same pipeline. The translator feeds this in
   // as the "source of truth" alongside the raw MQL.
@@ -19,6 +22,38 @@ export interface PipelineFixture {
   styles: readonly CSharpStyle[];
 }
 
+// Shared POCO for the mflix `movies` collection. Every fixture in this file
+// targets `movies`; the union of fields they reference is covered here so a
+// single `pocoSource` works for all of them when the wizard isn't doing its
+// own POCO inference.
+//
+// The base wrapper already imports MongoDB.Bson and
+// MongoDB.Bson.Serialization.Attributes, so [BsonElement(...)] / ObjectId
+// resolve without additional `using` lines.
+export const MOVIES_POCO = `public class Doc
+{
+    [BsonId]
+    public ObjectId Id { get; set; }
+    [BsonElement("title")]
+    public string? Title { get; set; }
+    [BsonElement("year")]
+    public int? Year { get; set; }
+    [BsonElement("rated")]
+    public string? Rated { get; set; }
+    [BsonElement("runtime")]
+    public int? Runtime { get; set; }
+    [BsonElement("genres")]
+    public List<string>? Genres { get; set; }
+    [BsonElement("imdb")]
+    public Imdb? Imdb { get; set; }
+}
+
+public class Imdb
+{
+    [BsonElement("rating")]
+    public double? Rating { get; set; }
+}`;
+
 // Ported from MqlteoPoc.Tests/Cases/TestCases.cs. Starting with a
 // representative subset; expand as we tune the prompts.
 //
@@ -30,7 +65,7 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
   {
     id: 'match-simple',
     description: 'Single $match with $gte. Smallest typed-friendly case.',
-    mql: 'db.movies.aggregate([{ $match: { rated: "PG-13", year: { $gte: 1990 } } }, { $sort: { title: 1 } }, { $limit: 20 }])',
+    mql: '[{ $match: { rated: "PG-13", year: { $gte: 1990 } } }, { $sort: { title: 1 } }, { $limit: 20 }]',
     normalizedPipelineJson: JSON.stringify([
       { $match: { rated: 'PG-13', year: { $gte: 1990 } } },
       { $sort: { title: 1 } },
@@ -43,7 +78,7 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
     id: 'group-count-by-rating',
     description:
       'The workhorse: $match → $group/$sum → $sort → $limit. Tests group accumulator + descending sort.',
-    mql: 'db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $group: { _id: "$rated", total: { $sum: 1 } } }, { $sort: { total: -1 } }, { $limit: 5 }])',
+    mql: '[{ $match: { year: { $gte: 2000 } } }, { $group: { _id: "$rated", total: { $sum: 1 } } }, { $sort: { total: -1 } }, { $limit: 5 }]',
     normalizedPipelineJson: JSON.stringify([
       { $match: { year: { $gte: 2000 } } },
       { $group: { _id: '$rated', total: { $sum: 1 } } },
@@ -57,7 +92,7 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
     id: 'unwind-genres',
     description:
       'Array $unwind into $group with $sum. Tests typed-list field access.',
-    mql: 'db.movies.aggregate([{ $unwind: "$genres" }, { $group: { _id: "$genres", n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 10 }])',
+    mql: '[{ $unwind: "$genres" }, { $group: { _id: "$genres", n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 10 }]',
     normalizedPipelineJson: JSON.stringify([
       { $unwind: '$genres' },
       { $group: { _id: '$genres', n: { $sum: 1 } } },
@@ -71,7 +106,7 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
     id: 'lookup-comments',
     description:
       '$lookup with 4-string overload + $size on the result. LINQ provider can’t reach $size projection cleanly.',
-    mql: 'db.movies.aggregate([{ $match: { title: "The Godfather" } }, { $lookup: { from: "comments", localField: "_id", foreignField: "movie_id", as: "comments" } }, { $project: { _id: 0, title: 1, commentCount: { $size: "$comments" } } }])',
+    mql: '[{ $match: { title: "The Godfather" } }, { $lookup: { from: "comments", localField: "_id", foreignField: "movie_id", as: "comments" } }, { $project: { _id: 0, title: 1, commentCount: { $size: "$comments" } } }]',
     normalizedPipelineJson: JSON.stringify([
       { $match: { title: 'The Godfather' } },
       {
@@ -97,7 +132,7 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
     id: 'project-runtime-hours',
     description:
       '$addFields + $divide arithmetic, then $project. Tests expression-operator emission.',
-    mql: 'db.movies.aggregate([{ $match: { runtime: { $gt: 0 } } }, { $addFields: { hours: { $divide: ["$runtime", 60] } } }, { $project: { _id: 0, title: 1, hours: 1 } }, { $sort: { title: 1 } }, { $limit: 10 }])',
+    mql: '[{ $match: { runtime: { $gt: 0 } } }, { $addFields: { hours: { $divide: ["$runtime", 60] } } }, { $project: { _id: 0, title: 1, hours: 1 } }, { $sort: { title: 1 } }, { $limit: 10 }]',
     normalizedPipelineJson: JSON.stringify([
       { $match: { runtime: { $gt: 0 } } },
       { $addFields: { hours: { $divide: ['$runtime', 60] } } },
@@ -111,7 +146,7 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
   {
     id: 'count-recent',
     description: '$count produces a single-document result.',
-    mql: 'db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $count: "recent" }])',
+    mql: '[{ $match: { year: { $gte: 2000 } } }, { $count: "recent" }]',
     normalizedPipelineJson: JSON.stringify([
       { $match: { year: { $gte: 2000 } } },
       { $count: 'recent' },
@@ -123,7 +158,7 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
     id: 'sort-limit-imdb',
     description:
       'Dotted-path filter and sort ("imdb.rating") — exercises nested-class POCO inference.',
-    mql: 'db.movies.aggregate([{ $match: { "imdb.rating": { $gt: 0 } } }, { $sort: { "imdb.rating": -1, title: 1 } }, { $project: { _id: 0, title: 1, "imdb.rating": 1 } }, { $limit: 5 }])',
+    mql: '[{ $match: { "imdb.rating": { $gt: 0 } } }, { $sort: { "imdb.rating": -1, title: 1 } }, { $project: { _id: 0, title: 1, "imdb.rating": 1 } }, { $limit: 5 }]',
     normalizedPipelineJson: JSON.stringify([
       { $match: { 'imdb.rating': { $gt: 0 } } },
       { $sort: { 'imdb.rating': -1, title: 1 } },
@@ -137,7 +172,7 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
     id: 'facet-popular-and-genres',
     description:
       '$facet with two parallel sub-pipelines fed by a $lookup. LINQ can’t reach $facet.',
-    mql: 'db.movies.aggregate([{ $lookup: { from: "comments", localField: "_id", foreignField: "movie_id", as: "comments" } }, { $facet: { mostCommentedMovies: [{ $project: { _id: 0, title: 1, comment_count: { $size: "$comments" } } }, { $sort: { comment_count: -1 } }, { $limit: 5 }], mostCommentedGenre: [{ $unwind: "$genres" }, { $group: { _id: "$genres", totalComments: { $sum: { $size: "$comments" } } } }, { $sort: { totalComments: -1 } }, { $limit: 5 }] } }])',
+    mql: '[{ $lookup: { from: "comments", localField: "_id", foreignField: "movie_id", as: "comments" } }, { $facet: { mostCommentedMovies: [{ $project: { _id: 0, title: 1, comment_count: { $size: "$comments" } } }, { $sort: { comment_count: -1 } }, { $limit: 5 }], mostCommentedGenre: [{ $unwind: "$genres" }, { $group: { _id: "$genres", totalComments: { $sum: { $size: "$comments" } } } }, { $sort: { totalComments: -1 } }, { $limit: 5 }] } }]',
     normalizedPipelineJson: JSON.stringify([
       {
         $lookup: {
