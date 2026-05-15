@@ -48,13 +48,15 @@ export function UnconnectedStepModel({
   pocoInference,
   onChange,
 }: StepModelProps) {
-  if (style === 'bson' || style === 'dict') {
+  if (style === 'bson' || style === 'dict' || style === 'document') {
     return (
       <div data-testid="wizard-step-model">
         <Banner className={bannerStyles} variant="info">
           {style === 'bson'
             ? 'The BSON style works on raw documents and doesn’t need a POCO. Click Next to generate code.'
-            : 'The pymongo dict style works on raw documents and doesn’t need a typed model. Click Next to generate code.'}
+            : style === 'dict'
+            ? 'The pymongo dict style works on raw documents and doesn’t need a typed model. Click Next to generate code.'
+            : 'The Java Document style works on raw documents and doesn’t need a POJO. Click Next to generate code.'}
         </Banner>
       </div>
     );

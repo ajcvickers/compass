@@ -12,6 +12,7 @@ import type {
 } from '@mongodb-js/compass-export-codegen';
 import type { DotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator/renderer';
 import type { PythonValidatorClient } from '@mongodb-js/compass-python-validator/renderer';
+import type { JavaValidatorClient } from '@mongodb-js/compass-java-validator/renderer';
 import {
   appendProgress,
   generationFailure,
@@ -45,6 +46,8 @@ export function runCodegenThunk(): WizardThunkAction<Promise<void>> {
     const compile =
       state.language === 'python'
         ? makePythonCompiler(services.pythonValidatorClient)
+        : state.language === 'java'
+        ? makeJavaCompiler(services.javaValidatorClient)
         : makeDotnetCompiler(services.dotnetValidatorClient);
 
     dispatch(startGeneration());
@@ -226,7 +229,33 @@ type WizardServices = {
   translatorClient: TranslatorClient;
   dotnetValidatorClient: DotnetValidatorClient | undefined;
   pythonValidatorClient: PythonValidatorClient | undefined;
+  javaValidatorClient: JavaValidatorClient | undefined;
 };
+
+function makeJavaCompiler(
+  client: WizardServices['javaValidatorClient']
+): Compiler {
+  return async (source, options): Promise<CompileOutcome> => {
+    if (!client) {
+      return {
+        success: false,
+        diagnostics: [
+          {
+            severity: 'error',
+            code: 'COMPASS102',
+            message:
+              'The Java validator is unavailable in this build. The Export Data Wizard requires the Compass desktop app.',
+          },
+        ],
+      };
+    }
+    const result = await client.validateJava({
+      signal: options?.signal,
+      sources: [{ filename: 'compass/generated/Query.java', content: source }],
+    });
+    return { success: result.success, diagnostics: result.diagnostics };
+  };
+}
 
 // Step-machine action wrapper. Two transitions trigger side effects:
 //
@@ -263,10 +292,12 @@ export function nextStepFromCurrent(): WizardThunkAction<void> {
 export function inferPocoThunk(): WizardThunkAction<Promise<void>> {
   return async (dispatch, getState, services) => {
     const state = getState();
-    // BSON (C#) and dict (Python) styles work in raw BsonDocument / dict
-    // space and never reference Doc, so input-POCO inference is a no-op.
+    // BSON (C#), dict (Python), and document (Java) styles work in raw
+    // BsonDocument / dict / Document space and never reference a Doc
+    // class, so input-POCO inference is a no-op.
     if (state.options.style === 'bson') return;
     if (state.options.style === 'dict') return;
+    if (state.options.style === 'document') return;
 
     // The user already typed their own POCO — don't overwrite. We still kick
     // off output-POCO inference against whatever they typed, since the
@@ -309,6 +340,7 @@ export function inferOutputPocoThunk(
     const state = getState();
     if (state.options.style === 'bson') return;
     if (state.options.style === 'dict') return;
+    if (state.options.style === 'document') return;
 
     dispatch(outputPocoInferenceStarted());
     try {

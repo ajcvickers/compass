@@ -1157,7 +1157,7 @@ type ExportDataWizardOpenedEvent = ConnectionScopedEvent<{
 type ExportDataWizardLanguageSelectedEvent = ConnectionScopedEvent<{
   name: 'Export Data Wizard Language Selected';
   payload: {
-    language: 'csharp' | 'python';
+    language: 'csharp' | 'python' | 'java';
   };
 }>;
 
@@ -1172,8 +1172,8 @@ type ExportDataWizardLanguageSelectedEvent = ConnectionScopedEvent<{
 type ExportDataWizardGeneratedEvent = ConnectionScopedEvent<{
   name: 'Export Data Wizard Generated';
   payload: {
-    language: 'csharp' | 'python';
-    style: 'bson' | 'builders' | 'linq' | 'dict';
+    language: 'csharp' | 'python' | 'java';
+    style: 'bson' | 'builders' | 'linq' | 'dict' | 'document' | 'pojo';
     /** 'deterministic' if bson-transpilers produced the final code, 'llm' if the LLM repair loop did. */
     source: 'deterministic' | 'llm';
     success: boolean;

@@ -19,8 +19,7 @@ interface LanguageOption {
   language?: WizardLanguage;
 }
 
-// C# and Python ship today. Java is a placeholder slot so the layout
-// doesn't have to change when we add a third language.
+// C#, Python, and Java all ship as real targets now.
 const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
   {
     value: 'csharp',
@@ -35,9 +34,10 @@ const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
     language: 'python',
   },
   {
-    value: 'placeholder-java',
+    value: 'java',
     label: 'Java',
-    description: 'Coming soon',
+    description: 'mongodb-driver-sync 5.x',
+    language: 'java',
   },
 ];
 

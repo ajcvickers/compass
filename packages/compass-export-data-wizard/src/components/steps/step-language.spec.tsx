@@ -18,6 +18,7 @@ function renderStep(): { store: WizardStore; track: sinon.SinonStub } {
     translatorClient: { complete: sinon.stub() },
     dotnetValidatorClient: undefined,
     pythonValidatorClient: undefined,
+    javaValidatorClient: undefined,
     // sinon's stub signature is too permissive for TrackFunction's
     // narrowly-typed overloads; tests assert via track.firstCall.args.
     track: track as never,
@@ -39,27 +40,24 @@ function inputByValue(value: string): HTMLInputElement | null {
 describe('StepLanguage', function () {
   afterEach(() => cleanup());
 
-  it('renders the supported and placeholder options', function () {
+  it('renders the supported options', function () {
     renderStep();
     expect(screen.getByText('C# / .NET')).to.exist;
     expect(screen.getByText('Python')).to.exist;
     expect(screen.getByText('Java')).to.exist;
-    // Only Java remains as a placeholder; C# and Python are real targets.
-    expect(screen.getAllByText('Coming soon').length).to.equal(1);
+    // No placeholders left — all three targets are real.
+    expect(screen.queryByText('Coming soon')).to.equal(null);
   });
 
-  it('clicking a placeholder option does not change the selected language', function () {
+  it('dispatches selectLanguage when Java is clicked', function () {
     const { store } = renderStep();
     expect(store.getState().language).to.equal(null);
-    const java = inputByValue('placeholder-java');
+    const java = inputByValue('java');
     expect(java, 'Java input was rendered').to.exist;
-    try {
-      userEvent.click(java!, undefined, { skipPointerEventsCheck: true });
-    } catch {
-      // userEvent may refuse the click for a truly disabled element — that's
-      // exactly the behaviour we want.
-    }
-    expect(store.getState().language).to.equal(null);
+    userEvent.click(java!, undefined, {
+      skipPointerEventsCheck: true,
+    });
+    expect(store.getState().language).to.equal('java');
   });
 
   it('dispatches selectLanguage when C# is clicked', function () {

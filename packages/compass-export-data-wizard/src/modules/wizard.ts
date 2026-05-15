@@ -1,6 +1,7 @@
 import type { Action, Reducer } from 'redux';
 import type {
   CSharpStyle,
+  JavaStyle,
   PythonStyle,
 } from '@mongodb-js/compass-export-codegen';
 
@@ -16,7 +17,7 @@ export const WIZARD_STEPS = [
 ] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
-export type WizardLanguage = 'csharp' | 'python';
+export type WizardLanguage = 'csharp' | 'python' | 'java';
 
 export interface WizardOptions {
   // Generation style. C# offers bson/builders/linq; Python offers dict.
@@ -32,7 +33,7 @@ export interface WizardOptions {
   forceLlm: boolean;
 }
 
-export type WizardStyle = CSharpStyle | PythonStyle;
+export type WizardStyle = CSharpStyle | PythonStyle | JavaStyle;
 
 // Per-attempt snapshot the wizard surfaces to the user while the orchestrator
 // drives translate → compile → repair.
@@ -369,7 +370,9 @@ function stepIndex(step: WizardStep): number {
 // same lookup to default the selection when the user hasn't picked a style
 // yet, so the language → default-style mapping lives in one place.
 export function defaultStyleFor(language: WizardLanguage): WizardStyle {
-  return language === 'python' ? 'dict' : 'bson';
+  if (language === 'python') return 'dict';
+  if (language === 'java') return 'document';
+  return 'bson';
 }
 
 function isAction<A extends WizardAction>(

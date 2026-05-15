@@ -48,16 +48,33 @@ const PYTHON_STYLE_OPTIONS: readonly StyleOption[] = [
   },
 ];
 
+const JAVA_STYLE_OPTIONS: readonly StyleOption[] = [
+  {
+    value: 'document',
+    label: 'Document',
+    description: 'Raw Document pipelines. No POJO needed.',
+  },
+  {
+    value: 'pojo',
+    label: 'POJO + Aggregates',
+    description: 'Typed MongoCollection + Aggregates / Filters helpers.',
+  },
+];
+
 function styleOptionsFor(
   language: WizardLanguage | null
 ): readonly StyleOption[] {
   if (language === 'python') return PYTHON_STYLE_OPTIONS;
+  if (language === 'java') return JAVA_STYLE_OPTIONS;
   return CSHARP_STYLE_OPTIONS;
 }
 
 function introTextFor(language: WizardLanguage | null): string {
   if (language === 'python') {
     return 'Choose the Python style for the generated code. You can change this later and re-run generation.';
+  }
+  if (language === 'java') {
+    return 'Choose the Java style for the generated code. You can change this later and re-run generation.';
   }
   return 'Choose the C# style for the generated code. You can change this later and re-run generation.';
 }
@@ -110,6 +127,7 @@ function hasDeterministicPath(
 ): boolean {
   if (language === 'csharp' && style === 'bson') return true;
   if (language === 'python' && style === 'dict') return true;
+  if (language === 'java' && style === 'document') return true;
   return false;
 }
 

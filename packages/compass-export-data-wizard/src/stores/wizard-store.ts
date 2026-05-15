@@ -10,6 +10,8 @@ import type { DotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator
 import { createDotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator/renderer';
 import type { PythonValidatorClient } from '@mongodb-js/compass-python-validator/renderer';
 import { createPythonValidatorClient } from '@mongodb-js/compass-python-validator/renderer';
+import type { JavaValidatorClient } from '@mongodb-js/compass-java-validator/renderer';
+import { createJavaValidatorClient } from '@mongodb-js/compass-java-validator/renderer';
 import { openWizard, wizardReducer } from '../modules/wizard';
 import { createAtlasTranslatorClient } from '../services/translator-client';
 
@@ -39,6 +41,7 @@ export interface WizardThunkServices {
   // a synthesised "validator unavailable" diagnostic in that case.
   dotnetValidatorClient: DotnetValidatorClient | undefined;
   pythonValidatorClient: PythonValidatorClient | undefined;
+  javaValidatorClient: JavaValidatorClient | undefined;
   track: TrackFunction;
   namespace: string;
 }
@@ -66,6 +69,7 @@ export function activatePlugin(
     translatorClient: createAtlasTranslatorClient({ atlasService }),
     dotnetValidatorClient: createDotnetValidatorClient(),
     pythonValidatorClient: createPythonValidatorClient(),
+    javaValidatorClient: createJavaValidatorClient(),
     track,
     namespace,
   };

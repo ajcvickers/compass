@@ -22,6 +22,7 @@ import {
 import { CompassAuthService } from '@mongodb-js/atlas-service/main';
 import { DotnetValidatorService } from '@mongodb-js/compass-dotnet-validator/main';
 import { PythonValidatorService } from '@mongodb-js/compass-python-validator/main';
+import { JavaValidatorService } from '@mongodb-js/compass-java-validator/main';
 import { createLogger } from '@mongodb-js/compass-logging';
 import { setupTheme } from './theme';
 import { setupProtocolHandlers } from './protocol-handling';
@@ -179,6 +180,7 @@ class CompassApplication {
     void this.setupCompassAuthService();
     DotnetValidatorService.init();
     PythonValidatorService.init();
+    JavaValidatorService.init();
     await setupCSFLELibrary();
     setupTheme(this);
     this.setupJavaScriptArguments();
