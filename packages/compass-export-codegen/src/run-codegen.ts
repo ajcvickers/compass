@@ -27,6 +27,15 @@ export interface RunCodegenOptions {
   normalizedPipelineJson: string;
   style: CSharpStyle;
   pocoSource?: string;
+  // Optional output POCO source — when provided (typically by the wizard's
+  // output-POCO inferrer), the wrapper emits it alongside the input POCO and
+  // the LLM is instructed to return `IEnumerable<Result>` instead of doing
+  // a trailing `.ToBsonDocument()` projection. Ignored for `bson` style.
+  outputPocoSource?: string;
+  // Optional override for the Run() method's element return type. When
+  // omitted, defaults to 'Result' if outputPocoSource is supplied, else
+  // 'BsonDocument'.
+  resultTypeName?: string;
 
   primary: RepairTier;
   escalation?: RepairTier;
@@ -111,6 +120,7 @@ export async function runCodegen(
     normalizedPipelineJson: options.normalizedPipelineJson,
     style: options.style,
     pocoSource: options.pocoSource,
+    outputPocoSource: options.outputPocoSource,
     resultTypeName,
     examples,
     primary: options.primary,
@@ -121,6 +131,7 @@ export async function runCodegen(
           body,
           style: options.style,
           pocoSource: options.pocoSource,
+          outputPocoSource: options.outputPocoSource,
           resultTypeName,
         }),
         opts
@@ -140,6 +151,7 @@ export async function runCodegen(
     body: llmResult.csharp,
     style: options.style,
     pocoSource: options.pocoSource,
+    outputPocoSource: options.outputPocoSource,
     resultTypeName,
   });
 
@@ -156,10 +168,26 @@ export async function runCodegen(
   };
 }
 
-// Until the wizard tracks pipeline shape, we always have the LLM project to
-// BsonDocument — safe because the wrapper's IEnumerable<BsonDocument> return
-// type matches any pipeline. The POC's POCO-preserving optimisation lands in
-// a later step alongside MQL parsing.
-function resolveResultTypeName(_options: RunCodegenOptions): string {
+// Resolution order:
+//   1. caller-supplied `resultTypeName` wins
+//   2. else, if an output POCO was supplied (non-bson style), 'Result'
+//   3. else fall back to 'BsonDocument' — safe because the wrapper's
+//      IEnumerable<BsonDocument> return type matches any pipeline, and
+//      the LLM projects to BsonDocument client-side
+//
+// The 'Result' shortcut lets the LLM return `IEnumerable<Result>` directly,
+// skipping the `.ToBsonDocument()` client-side reshape that pipelines with
+// $group/$project otherwise need.
+function resolveResultTypeName(options: RunCodegenOptions): string {
+  if (options.resultTypeName) {
+    return options.resultTypeName;
+  }
+  if (
+    options.style !== 'bson' &&
+    options.outputPocoSource &&
+    options.outputPocoSource.trim().length > 0
+  ) {
+    return 'Result';
+  }
   return 'BsonDocument';
 }

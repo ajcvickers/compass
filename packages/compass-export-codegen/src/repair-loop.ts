@@ -44,6 +44,7 @@ export interface RepairLoopOptions {
   normalizedPipelineJson: string;
   style: CSharpStyle;
   pocoSource?: string;
+  outputPocoSource?: string;
   resultTypeName: string;
   examples: readonly FewShotExample[];
 
@@ -117,6 +118,7 @@ export async function repairLoop(
         normalizedPipelineJson: options.normalizedPipelineJson,
         style: options.style,
         pocoSource: options.pocoSource,
+        outputPocoSource: options.outputPocoSource,
         resultTypeName: options.resultTypeName,
         examples: options.examples,
         repairHistory,

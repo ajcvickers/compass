@@ -20,6 +20,12 @@ export interface PipelineFixture {
   // Some pipelines (e.g. $facet, $bucketAuto) the LINQ provider can't reach;
   // mark them as skip-for-linq.
   styles: readonly CSharpStyle[];
+  // Optional hand-written Result POCO. When supplied, the harness passes it
+  // through as `outputPocoSource` so the LLM is told to return
+  // `IEnumerable<Result>` directly rather than projecting to BsonDocument
+  // client-side. Mirrors what the wizard's output-POCO inferrer produces in
+  // production. Only applies to non-bson styles.
+  outputPocoSource?: string;
 }
 
 // Shared POCO for the mflix `movies` collection. Every fixture in this file
@@ -46,12 +52,18 @@ export const MOVIES_POCO = `public class Doc
     public List<string>? Genres { get; set; }
     [BsonElement("imdb")]
     public Imdb? Imdb { get; set; }
+    // Catches unmodeled fields so .ToBsonDocument() round-trips the full
+    // document. Don't reference this in pipeline expressions.
+    [BsonExtraElements]
+    public BsonDocument? Extras { get; set; }
 }
 
 public class Imdb
 {
     [BsonElement("rating")]
     public double? Rating { get; set; }
+    [BsonExtraElements]
+    public BsonDocument? Extras { get; set; }
 }`;
 
 // Ported from MqlteoPoc.Tests/Cases/TestCases.cs. Starting with a
@@ -87,6 +99,14 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
     ]),
     operators: ['$match', '$gte', '$group', '$sum', '$sort', '$limit'],
     styles: ['bson', 'builders', 'linq'],
+    outputPocoSource: `[BsonIgnoreExtraElements]
+public class Result
+{
+    [BsonElement("_id")]
+    public string? Id { get; set; }
+    [BsonElement("total")]
+    public int Total { get; set; }
+}`,
   },
   {
     id: 'unwind-genres',
@@ -101,6 +121,14 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
     ]),
     operators: ['$unwind', '$group', '$sum', '$sort', '$limit'],
     styles: ['bson', 'builders', 'linq'],
+    outputPocoSource: `[BsonIgnoreExtraElements]
+public class Result
+{
+    [BsonElement("_id")]
+    public string? Id { get; set; }
+    [BsonElement("n")]
+    public int N { get; set; }
+}`,
   },
   {
     id: 'lookup-comments',
@@ -153,6 +181,12 @@ export const PIPELINE_FIXTURES: readonly PipelineFixture[] = [
     ]),
     operators: ['$match', '$gte', '$count'],
     styles: ['bson', 'builders', 'linq'],
+    outputPocoSource: `[BsonIgnoreExtraElements]
+public class Result
+{
+    [BsonElement("recent")]
+    public long Recent { get; set; }
+}`,
   },
   {
     id: 'sort-limit-imdb',

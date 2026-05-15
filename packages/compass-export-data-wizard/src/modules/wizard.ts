@@ -68,6 +68,12 @@ export interface WizardState {
   // navigate back to the model step.
   pocoSourceUserEdited: boolean;
   pocoInference: PocoInferenceState;
+  // Inferred POCO for the pipeline's *output* document, when the pipeline
+  // transforms shape ($group, $project, $facet, ...). Empty string when the
+  // pipeline preserves the input shape — runCodegen falls back to returning
+  // `IEnumerable<Doc>` or `IEnumerable<BsonDocument>` in that case.
+  outputPocoSource: string;
+  outputPocoInference: PocoInferenceState;
   generation: GenerationState;
 }
 
@@ -81,6 +87,8 @@ export const INITIAL_STATE: WizardState = {
   pocoSource: '',
   pocoSourceUserEdited: false,
   pocoInference: { phase: 'idle' },
+  outputPocoSource: '',
+  outputPocoInference: { phase: 'idle' },
   generation: { phase: 'idle' },
 };
 
@@ -104,6 +112,12 @@ const POCO_INFERENCE_SUCCESS =
   'export-data-wizard/POCO_INFERENCE_SUCCESS' as const;
 const POCO_INFERENCE_FAILED =
   'export-data-wizard/POCO_INFERENCE_FAILED' as const;
+const OUTPUT_POCO_INFERENCE_STARTED =
+  'export-data-wizard/OUTPUT_POCO_INFERENCE_STARTED' as const;
+const OUTPUT_POCO_INFERENCE_SUCCESS =
+  'export-data-wizard/OUTPUT_POCO_INFERENCE_SUCCESS' as const;
+const OUTPUT_POCO_INFERENCE_FAILED =
+  'export-data-wizard/OUTPUT_POCO_INFERENCE_FAILED' as const;
 
 export interface OpenWizardAction {
   type: typeof OPEN_WIZARD;
@@ -186,6 +200,20 @@ export interface PocoInferenceFailedAction {
   message: string;
 }
 
+export interface OutputPocoInferenceStartedAction {
+  type: typeof OUTPUT_POCO_INFERENCE_STARTED;
+}
+
+export interface OutputPocoInferenceSuccessAction {
+  type: typeof OUTPUT_POCO_INFERENCE_SUCCESS;
+  outputPocoSource: string;
+}
+
+export interface OutputPocoInferenceFailedAction {
+  type: typeof OUTPUT_POCO_INFERENCE_FAILED;
+  message: string;
+}
+
 export type WizardAction =
   | OpenWizardAction
   | CloseWizardAction
@@ -203,7 +231,10 @@ export type WizardAction =
   | CancelGenerationAction
   | PocoInferenceStartedAction
   | PocoInferenceSuccessAction
-  | PocoInferenceFailedAction;
+  | PocoInferenceFailedAction
+  | OutputPocoInferenceStartedAction
+  | OutputPocoInferenceSuccessAction
+  | OutputPocoInferenceFailedAction;
 
 export function openWizard({
   inputMql,
@@ -290,6 +321,22 @@ export function pocoInferenceFailed(
   return { type: POCO_INFERENCE_FAILED, message };
 }
 
+export function outputPocoInferenceStarted(): OutputPocoInferenceStartedAction {
+  return { type: OUTPUT_POCO_INFERENCE_STARTED };
+}
+
+export function outputPocoInferenceSuccess(
+  outputPocoSource: string
+): OutputPocoInferenceSuccessAction {
+  return { type: OUTPUT_POCO_INFERENCE_SUCCESS, outputPocoSource };
+}
+
+export function outputPocoInferenceFailed(
+  message: string
+): OutputPocoInferenceFailedAction {
+  return { type: OUTPUT_POCO_INFERENCE_FAILED, message };
+}
+
 function stepIndex(step: WizardStep): number {
   return WIZARD_STEPS.indexOf(step);
 }
@@ -356,6 +403,37 @@ export const wizardReducer: Reducer<WizardState, Action> = (
     return {
       ...state,
       pocoInference: { phase: 'error', message: action.message },
+    };
+  }
+  if (
+    isAction<OutputPocoInferenceStartedAction>(
+      action,
+      OUTPUT_POCO_INFERENCE_STARTED
+    )
+  ) {
+    return { ...state, outputPocoInference: { phase: 'running' } };
+  }
+  if (
+    isAction<OutputPocoInferenceSuccessAction>(
+      action,
+      OUTPUT_POCO_INFERENCE_SUCCESS
+    )
+  ) {
+    return {
+      ...state,
+      outputPocoSource: action.outputPocoSource,
+      outputPocoInference: { phase: 'idle' },
+    };
+  }
+  if (
+    isAction<OutputPocoInferenceFailedAction>(
+      action,
+      OUTPUT_POCO_INFERENCE_FAILED
+    )
+  ) {
+    return {
+      ...state,
+      outputPocoInference: { phase: 'error', message: action.message },
     };
   }
   if (isAction<StartGenerationAction>(action, START_GENERATION)) {

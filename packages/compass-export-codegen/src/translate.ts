@@ -25,9 +25,12 @@ export interface TranslateOptions {
   style: CSharpStyle;
   // Required for `builders` and `linq` styles; ignored for `bson`.
   pocoSource?: string;
+  // Optional output POCO. When provided the LLM is told a `Result` class is
+  // in scope and is expected to return `IEnumerable<Result>` directly.
+  outputPocoSource?: string;
   // The C# type the generated Run() method should return. For `bson`, always
-  // BsonDocument. For builders/linq, either the POCO name (when the pipeline
-  // preserves shape) or BsonDocument.
+  // BsonDocument. For builders/linq, either 'Doc' (when the pipeline preserves
+  // shape), 'Result' (when an output POCO is in scope), or 'BsonDocument'.
   resultTypeName: string;
   examples: readonly FewShotExample[];
   repairHistory?: readonly RepairHistoryEntry[];
@@ -53,6 +56,7 @@ export async function translate(
     style: options.style,
     examples: options.examples,
     pocoSource: options.pocoSource,
+    outputPocoSource: options.outputPocoSource,
     resultTypeName: options.resultTypeName,
   });
 

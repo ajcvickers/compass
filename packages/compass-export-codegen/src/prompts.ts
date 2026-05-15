@@ -114,6 +114,25 @@ BSON with the same name. Idiom:
 const LINQ_STYLE_BLOCK = `## Style: LINQ (IQueryable)
 T = the supplied POCO \`Doc\`. Use \`collection.AsQueryable()\` and LINQ operators:
 \`.Where(...) .GroupBy(...) .Select(...) .OrderBy[Descending](...) .Take(...) .Skip(...) .SelectMany(...)\`.
+
+**These operators ARE LINQ-translatable** — do not fall back when the pipeline
+is composed only of them: \`$match\`, \`$project\`, \`$group\`, \`$sort\`, \`$limit\`,
+\`$skip\`, \`$count\`, \`$unwind\`, \`$lookup\`, \`$addFields\`, \`$set\`. In particular
+\`$unwind\` on an array field maps to \`.SelectMany(d => d.Field, (d, x) => x)\` and
+must be expressed in LINQ — it does NOT justify abandoning the LINQ chain.
+
+\`$unwind → $group → $sort → $limit\` in pure LINQ:
+
+    return collection.AsQueryable()
+        .SelectMany(d => d.Genres, (d, g) => g)
+        .GroupBy(g => g)
+        .Select(g => new { _id = g.Key, n = g.Count() })
+        .OrderByDescending(x => x.n)
+        .Take(10)
+        .ToList()
+        .Select(x => x.ToBsonDocument())
+        .ToList();
+
 The driver's LINQ provider does not cover every aggregation operator (e.g. $facet, $function,
 $graphLookup, $unionWith, certain accumulators).
 
@@ -141,7 +160,13 @@ throws \`ArgumentException\` at execution. The \`AppendStage<TNew>\` chain prese
 The return type is \`IEnumerable<BsonDocument>\` — convert non-BsonDocument results via
 \`.Select(x => x.ToBsonDocument())\`.
 
-**Critical: always call \`.ToList()\` BEFORE \`.Select(x => x.ToBsonDocument())\`.**
+**When a \`Result\` POCO is in scope** (see the \`## Available Result POCO\` section,
+if present): prefer typed server-side projection — \`.Select(g => new Result { Id = ..., Count = g.Count(), ... })\` inside the IQueryable chain, then a final
+\`.ToList()\`. The driver translates the \`new Result\` to \`$project\` and decodes
+the cursor straight into \`Result\`. No \`.ToBsonDocument()\` reshape is needed and
+the \`Result\` class's \`[BsonElement(...)]\` attributes ensure correct field naming.
+
+**Otherwise (returning \`IEnumerable<BsonDocument>\`): always call \`.ToList()\` BEFORE \`.Select(x => x.ToBsonDocument())\`.**
 The LINQ provider cannot translate \`.ToBsonDocument()\` to MQL — calling it inside the
 \`IQueryable\` chain throws at execution. Materialize first, then convert client-side.
 Prefer building intermediate shapes as anonymous types (\`new { _id = g.Key, total = ... }\`)
@@ -186,9 +211,13 @@ export interface BuildTranslatorSystemPromptOptions {
   examples: readonly FewShotExample[];
   // POCO source is required for `builders` and `linq` styles, ignored for `bson`.
   pocoSource?: string;
+  // Optional output POCO source. When provided, the prompt declares a
+  // `Result` class is also in scope and tells the LLM to return
+  // `IEnumerable<Result>` directly (no client-side `.ToBsonDocument()` tail).
+  outputPocoSource?: string;
   // The C# type the generated `Run` method returns. For `bson`, always
-  // BsonDocument. For builders/linq, either the POCO name (when the pipeline
-  // preserves shape) or BsonDocument.
+  // BsonDocument. For builders/linq, either 'Doc' (when the pipeline preserves
+  // shape), 'Result' (when an output POCO is in scope), or 'BsonDocument'.
   resultTypeName: string;
 }
 
@@ -196,6 +225,7 @@ export function buildTranslatorSystemPrompt({
   style,
   examples,
   pocoSource,
+  outputPocoSource,
   resultTypeName,
 }: BuildTranslatorSystemPromptOptions): string {
   const styleBlock = styleBlockFor(style);
@@ -203,6 +233,11 @@ export function buildTranslatorSystemPrompt({
   const pocoBlock =
     style !== 'bson' && pocoSource && pocoSource.trim().length > 0
       ? `\n\n## Available POCO\nA POCO named \`Doc\` exists in the same namespace. Use its property names exactly.\n\`\`\`csharp\n${pocoSource}\n\`\`\`\n`
+      : '';
+
+  const outputPocoBlock =
+    style !== 'bson' && outputPocoSource && outputPocoSource.trim().length > 0
+      ? `\n## Available Result POCO\nA second POCO named \`Result\` (plus any nested classes it depends on) exists in the same namespace. It models one document of the **pipeline's output**. Project into \`Result\` server-side and return \`IEnumerable<Result>\` from \`Run(...)\` — do NOT do a trailing client-side \`.ToBsonDocument()\` reshape.\n\`\`\`csharp\n${outputPocoSource}\n\`\`\`\n`
       : '';
 
   const examplesBlock =
@@ -222,14 +257,25 @@ export function buildTranslatorSystemPrompt({
 
   const collectionTypeArg = style === 'bson' ? 'BsonDocument' : 'Doc';
 
-  const returnGuidance =
-    resultTypeName === 'BsonDocument'
-      ? 'End with `.ToList()` on a fluent chain that already yields `BsonDocument`. ' +
-        'If the typed chain is still in POCO shape, project to BsonDocument once at the end (e.g. ' +
-        '`.ToList().Select(d => d.ToBsonDocument()).ToList()` or `.ToList().Select(x => new { ... }.ToBsonDocument()).ToList()`).'
-      : `End with \`.ToList()\` on the typed fluent chain — do NOT call \`.ToBsonDocument()\`. ` +
-        `The pipeline preserves the \`${resultTypeName}\` shape (only $match/$sort/$limit/$skip), ` +
-        `so \`.ToList()\` already returns \`IEnumerable<${resultTypeName}>\`.`;
+  let returnGuidance: string;
+  if (resultTypeName === 'BsonDocument') {
+    returnGuidance =
+      'End with `.ToList()` on a fluent chain that already yields `BsonDocument`. ' +
+      'If the typed chain is still in POCO shape, project to BsonDocument once at the end (e.g. ' +
+      '`.ToList().Select(d => d.ToBsonDocument()).ToList()` or `.ToList().Select(x => new { ... }.ToBsonDocument()).ToList()`).';
+  } else if (resultTypeName === 'Result') {
+    returnGuidance =
+      'End with `.ToList()` on a chain whose elements are `Result`. Project into a `new Result { ... }` ' +
+      'inside the chain (typically inside a `.Select(...)` after `.GroupBy(...)`, or as the final ' +
+      '`.Project(...)` on a Builders chain) so the server-side aggregation produces `Result` documents ' +
+      'directly. The driver decodes the cursor into `Result` without a client-side reshape — do NOT ' +
+      'call `.ToBsonDocument()`.';
+  } else {
+    returnGuidance =
+      `End with \`.ToList()\` on the typed fluent chain — do NOT call \`.ToBsonDocument()\`. ` +
+      `The pipeline preserves the \`${resultTypeName}\` shape (only $match/$sort/$limit/$skip), ` +
+      `so \`.ToList()\` already returns \`IEnumerable<${resultTypeName}>\`.`;
+  }
 
   return `You translate MongoDB MQL aggregation pipelines into C# code that uses the official MongoDB .NET driver (MongoDB.Driver v3.x).
 
@@ -248,7 +294,7 @@ MongoDB.Bson.Serialization.Attributes, MongoDB.Driver, MongoDB.Driver.Linq.
 ## Driver version
 MongoDB.Driver 3.x. Use \`collection.Aggregate(...)\` / \`collection.AsQueryable()\`. Do not use APIs that were removed before 3.x.
 
-${styleBlock}${pocoBlock}
+${styleBlock}${pocoBlock}${outputPocoBlock}
 
 ## MQL → C# mapping hints
 - $match → \`.Match(...)\` / \`.Where(...)\`
@@ -310,5 +356,113 @@ Pipeline:
 \`\`\`json
 ${normalizedPipelineJson}
 \`\`\`
+`;
+}
+
+// The system prompt for inferring the OUTPUT POCO — what one document in
+// `.ToList()` looks like AFTER the pipeline runs. Distinct from the input
+// POCO inferrer because the relevant stages are different ($group, $project,
+// $facet, $addFields shape the output) and the desired output type may not
+// exist as a real collection.
+export const OUTPUT_POCO_INFERRER_SYSTEM_PROMPT = `You infer a C# POCO that represents one **output** document of a MongoDB MQL aggregation pipeline.
+
+You will be shown both the aggregation pipeline AND the **input** POCO (\`Doc\`).
+Your job is to determine what one document looks like after the pipeline runs,
+and emit a typed C# class named \`Result\` (plus any nested classes it depends on).
+
+## Output contract
+Call the \`emitCode\` tool with the POCO source as the \`csharp\` argument.
+
+- The top-level class MUST be named \`Result\`.
+- No \`using\` directives, no namespace declaration.
+- Every property MUST declare \`[BsonElement("<exact_mongo_field_name>")]\` matching
+  the field name in the pipeline's output (case-sensitive). The MongoDB driver does
+  NOT register a naming convention by default.
+- For the \`_id\` produced by \`$group\`:
+  - If \`_id\` is a single scalar (e.g. \`_id: "$rated"\`), declare
+    \`[BsonElement("_id")] public string? Id { get; set; }\` with the appropriate type.
+  - If \`_id\` is a compound document (e.g. \`_id: { genre: "$genres", rated: "$rated" }\`),
+    declare a nested class (e.g. \`ResultKey\`) for it and reference it as
+    \`[BsonElement("_id")] public ResultKey? Id { get; set; }\`. The nested class
+    declares one property per key, each with its own \`[BsonElement]\`.
+- Annotate every class with \`[BsonIgnoreExtraElements]\` so the driver tolerates
+  fields that aren't in the model.
+- For numeric accumulators ($sum, $count): \`int\` if the value is integral, \`long\` for
+  large counts you expect, \`double\` for $avg.
+- For arrays ($push, $addToSet): \`List<T>\` for an inferable T, else \`List<BsonDocument>\`.
+
+## When the pipeline preserves shape
+If the pipeline contains only \`$match\`, \`$sort\`, \`$limit\`, \`$skip\`, \`$redact\` (i.e.
+nothing transforms the document shape), DO NOT emit a Result POCO — the input \`Doc\`
+already models the output. In that case, call the tool with an empty string for
+\`csharp\` (or omit the \`Result\` class entirely).
+
+## Example 1 — $group with compound _id and $avg
+
+Pipeline:
+\`\`\`js
+db.movies.aggregate([
+  { $unwind: "$genres" },
+  { $group: {
+      _id: { genre: "$genres", rated: "$rated" },
+      count: { $sum: 1 },
+      avgRating: { $avg: "$imdb.rating" }
+  }},
+  { $sort: { count: -1 } },
+  { $limit: 10 }
+])
+\`\`\`
+
+Result POCO:
+\`\`\`csharp
+[BsonIgnoreExtraElements]
+public class Result
+{
+    [BsonElement("_id")] public ResultKey? Id { get; set; }
+    [BsonElement("count")] public int Count { get; set; }
+    [BsonElement("avgRating")] public double AvgRating { get; set; }
+}
+
+[BsonIgnoreExtraElements]
+public class ResultKey
+{
+    [BsonElement("genre")] public string? Genre { get; set; }
+    [BsonElement("rated")] public string? Rated { get; set; }
+}
+\`\`\`
+
+## Example 2 — $count
+
+Pipeline:
+\`\`\`js
+db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $count: "recent" }])
+\`\`\`
+
+Result POCO:
+\`\`\`csharp
+[BsonIgnoreExtraElements]
+public class Result
+{
+    [BsonElement("recent")] public long Recent { get; set; }
+}
+\`\`\``;
+
+export function buildOutputPocoInferrerUserMessage(
+  normalizedPipelineJson: string,
+  inputPocoSource: string
+): string {
+  return `Infer a \`Result\` POCO for the output of this aggregation pipeline. Call the \`emitCode\` tool with the source.
+
+Input POCO (one document of the source collection):
+\`\`\`csharp
+${inputPocoSource}
+\`\`\`
+
+Pipeline:
+\`\`\`json
+${normalizedPipelineJson}
+\`\`\`
+
+If the pipeline preserves the input shape (only $match/$sort/$limit/$skip), emit an empty string.
 `;
 }

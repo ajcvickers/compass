@@ -104,6 +104,12 @@ const MONGO_COLLECTION = process.env.LLM_TEST_MONGODB_COLLECTION ?? 'movies';
                 // the typed driver chain — supply the shared movies POCO
                 // so the wrapper has `Doc` in scope.
                 pocoSource: style === 'bson' ? undefined : MOVIES_POCO,
+                // Fixtures with shape-transforming pipelines may pin an
+                // expected Result POCO; when present, the LLM is told to
+                // return `IEnumerable<Result>` directly. BSON style ignores
+                // it.
+                outputPocoSource:
+                  style === 'bson' ? undefined : fixture.outputPocoSource,
                 queryOperators: new Set(fixture.operators),
                 primary: {
                   client: translator,
@@ -146,6 +152,41 @@ const MONGO_COLLECTION = process.env.LLM_TEST_MONGODB_COLLECTION ?? 'movies';
                 check.ok,
                 `${fixture.id} (${style}): ${check.reason ?? 'idiom mismatch'}`
               ).to.equal(true);
+            });
+
+            it('returns IEnumerable<Result> when an output POCO is supplied', function () {
+              if (style === 'bson' || !fixture.outputPocoSource) {
+                // eslint-disable-next-line no-invalid-this
+                this.skip();
+              }
+              const signature =
+                /public\s+static\s+IEnumerable<\s*Result\s*>\s+Run\s*\(/.test(
+                  result.csharp
+                );
+              const hasReshape = /\.ToBsonDocument\s*\(\s*\)/.test(
+                result.csharp
+              );
+              if (!signature || hasReshape) {
+                // eslint-disable-next-line no-console
+                console.log(
+                  `\n=== Typed-result violation: ${fixture.id} [${style}] ===\n` +
+                    (signature
+                      ? ''
+                      : '  signature is not `IEnumerable<Result> Run(...)`\n') +
+                    (hasReshape
+                      ? '  source still calls `.ToBsonDocument()` — should project into Result server-side\n'
+                      : '') +
+                    `--- Generated source ---\n${result.csharp}`
+                );
+              }
+              expect(
+                signature,
+                `${fixture.id} (${style}): Run() signature is not IEnumerable<Result>`
+              ).to.equal(true);
+              expect(
+                hasReshape,
+                `${fixture.id} (${style}): emission still contains .ToBsonDocument() — server-side Result projection expected`
+              ).to.equal(false);
             });
 
             it('matches the MQL baseline results', async function () {

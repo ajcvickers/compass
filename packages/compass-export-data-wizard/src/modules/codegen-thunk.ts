@@ -1,4 +1,5 @@
 import {
+  inferOutputPoco,
   inferPocoFromMql,
   runCodegen,
 } from '@mongodb-js/compass-export-codegen';
@@ -15,6 +16,9 @@ import {
   generationFailure,
   generationSuccess,
   nextStep,
+  outputPocoInferenceFailed,
+  outputPocoInferenceStarted,
+  outputPocoInferenceSuccess,
   pocoInferenceFailed,
   pocoInferenceStarted,
   pocoInferenceSuccess,
@@ -49,6 +53,10 @@ export function runCodegenThunk(): WizardThunkAction<Promise<void>> {
         normalizedPipelineJson: state.inputMql,
         style: state.options.style,
         pocoSource: state.pocoSource,
+        // Empty string when the inferrer decided the pipeline preserves shape
+        // (or for BSON style, where it's never run). runCodegen treats that
+        // as "no Result POCO available" and falls back to BsonDocument.
+        outputPocoSource: state.outputPocoSource || undefined,
         primary: {
           client: services.translatorClient,
           maxAttempts: 3,
@@ -208,24 +216,65 @@ export function nextStepFromCurrent(): WizardThunkAction<void> {
 // step subscribes to state.pocoInference and renders a spinner while
 // running. No-op when the BSON style is selected or when the user has
 // already typed in a POCO.
+//
+// On success, chains into `inferOutputPocoThunk` so the output POCO is ready
+// by the time the user reaches the generation step.
 export function inferPocoThunk(): WizardThunkAction<Promise<void>> {
   return async (dispatch, getState, services) => {
     const state = getState();
     if (state.options.style === 'bson') return;
-    if (state.pocoSourceUserEdited && state.pocoSource.trim().length > 0)
+
+    // The user already typed their own POCO — don't overwrite. We still kick
+    // off output-POCO inference against whatever they typed, since the
+    // generation step depends on it being current with the input POCO.
+    if (state.pocoSourceUserEdited && state.pocoSource.trim().length > 0) {
+      await dispatch(inferOutputPocoThunk(state.pocoSource));
       return;
+    }
 
     dispatch(pocoInferenceStarted());
+    let inputPocoSource: string;
     try {
       const result = await inferPocoFromMql(services.translatorClient, {
         // Future iteration: feed the canonicalised JSON. The raw MQL is what
         // we have today; the LLM tolerates either.
         normalizedPipelineJson: state.inputMql,
       });
+      inputPocoSource = result.source;
       dispatch(pocoInferenceSuccess(result.source));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       dispatch(pocoInferenceFailed(message));
+      return;
+    }
+    // Best-effort: output-POCO inference failure is non-fatal — runCodegen
+    // falls back to `IEnumerable<BsonDocument>` in that case.
+    await dispatch(inferOutputPocoThunk(inputPocoSource));
+  };
+}
+
+// LLM-based output-POCO inference. Runs immediately after the input POCO is
+// ready so the user reaches the generation step with both POCOs in state.
+// The inferrer is responsible for returning an empty string when the
+// pipeline preserves the input shape — in that case runCodegen falls back
+// to returning `IEnumerable<BsonDocument>`.
+export function inferOutputPocoThunk(
+  inputPocoSource: string
+): WizardThunkAction<Promise<void>> {
+  return async (dispatch, getState, services) => {
+    const state = getState();
+    if (state.options.style === 'bson') return;
+
+    dispatch(outputPocoInferenceStarted());
+    try {
+      const result = await inferOutputPoco(services.translatorClient, {
+        normalizedPipelineJson: state.inputMql,
+        inputPocoSource,
+      });
+      dispatch(outputPocoInferenceSuccess(result.source));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      dispatch(outputPocoInferenceFailed(message));
     }
   };
 }

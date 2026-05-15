@@ -3,10 +3,12 @@ export type { CSharpStyle, FewShotExample } from './types';
 export type { BuildTranslatorSystemPromptOptions } from './prompts';
 export {
   POCO_INFERRER_SYSTEM_PROMPT,
+  OUTPUT_POCO_INFERRER_SYSTEM_PROMPT,
   buildTranslatorSystemPrompt,
   buildTranslatorUserMessage,
   buildRepairUserMessage,
   buildPocoInferrerUserMessage,
+  buildOutputPocoInferrerUserMessage,
 } from './prompts';
 
 export { EXAMPLES } from './example-corpus';
@@ -85,3 +87,9 @@ export type {
   InferPocoFromMqlResult,
 } from './llm-poco-inferrer';
 export { inferPocoFromMql } from './llm-poco-inferrer';
+
+export type {
+  InferOutputPocoOptions,
+  InferOutputPocoResult,
+} from './llm-output-poco-inferrer';
+export { inferOutputPoco } from './llm-output-poco-inferrer';
