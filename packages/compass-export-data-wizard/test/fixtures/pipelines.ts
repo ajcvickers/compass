@@ -66,6 +66,43 @@ public class Imdb
     public BsonDocument? Extras { get; set; }
 }`;
 
+// Java analogue of MOVIES_POCO. Same union of fields, adapted to Java
+// syntax: `@BsonId` / `@BsonProperty` annotations from
+// `org.bson.codecs.pojo.annotations`, public fields, `Integer` /
+// `Double` wrappers for nullability (the POJO codec needs a no-arg
+// constructor + nullable boxed types to tolerate missing fields).
+//
+// The MongoDB Java driver's POJO codec in 5.x tolerates extra fields
+// in the source document by default — no equivalent of
+// `[BsonIgnoreExtraElements]` is needed.
+export const MOVIES_POJO = `public class Doc {
+    @BsonId
+    public ObjectId id;
+
+    @BsonProperty("title")
+    public String title;
+
+    @BsonProperty("year")
+    public Integer year;
+
+    @BsonProperty("rated")
+    public String rated;
+
+    @BsonProperty("runtime")
+    public Integer runtime;
+
+    @BsonProperty("genres")
+    public java.util.List<String> genres;
+
+    @BsonProperty("imdb")
+    public Imdb imdb;
+}
+
+public class Imdb {
+    @BsonProperty("rating")
+    public Double rating;
+}`;
+
 // Ported from MqlteoPoc.Tests/Cases/TestCases.cs. Starting with a
 // representative subset; expand as we tune the prompts.
 //

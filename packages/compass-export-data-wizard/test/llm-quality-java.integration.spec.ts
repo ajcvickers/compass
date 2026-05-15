@@ -10,7 +10,7 @@ import type {
   TranslatorClient,
 } from '@mongodb-js/compass-export-codegen';
 import { createAtlasTranslatorClient } from '../src/services/translator-client';
-import { PIPELINE_FIXTURES } from './fixtures/pipelines';
+import { MOVIES_POJO, PIPELINE_FIXTURES } from './fixtures/pipelines';
 import { withDiskCache } from './helpers/cached-translator';
 import {
   createTestAtlasService,
@@ -84,6 +84,10 @@ const JAVA_STYLES = ['document', 'pojo'] as const;
                 normalizedPipelineJson: fixture.normalizedPipelineJson,
                 language: 'java',
                 style,
+                // The pojo style targets MongoCollection<Doc>; without
+                // the POJO source the wrapper's signature references a
+                // class that doesn't exist. Document style ignores it.
+                pocoSource: style === 'pojo' ? MOVIES_POJO : undefined,
                 queryOperators: new Set(fixture.operators),
                 primary: {
                   client: translator,
@@ -157,14 +161,14 @@ const JAVA_STYLES = ['document', 'pojo'] as const;
 
               const [expected, actual] = await Promise.all([
                 runMqlBaseline({
-                  uri: MONGO_URI!,
+                  uri: MONGO_URI,
                   dbName: MONGO_DB,
                   collectionName: MONGO_COLLECTION,
                   pipelineJson: fixture.normalizedPipelineJson,
                 }),
                 runGeneratedJava({
                   source: result.csharp,
-                  uri: MONGO_URI!,
+                  uri: MONGO_URI,
                   dbName: MONGO_DB,
                   collectionName: MONGO_COLLECTION,
                 }),
