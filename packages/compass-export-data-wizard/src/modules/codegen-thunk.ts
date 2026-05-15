@@ -314,6 +314,8 @@ export function inferPocoThunk(): WizardThunkAction<Promise<void>> {
         // Future iteration: feed the canonicalised JSON. The raw MQL is what
         // we have today; the LLM tolerates either.
         normalizedPipelineJson: state.inputMql,
+        // Drives whether the inferrer emits a C# POCO or a Java POJO.
+        language: state.language ?? undefined,
       });
       inputPocoSource = result.source;
       dispatch(pocoInferenceSuccess(result.source));
@@ -347,6 +349,7 @@ export function inferOutputPocoThunk(
       const result = await inferOutputPoco(services.translatorClient, {
         normalizedPipelineJson: state.inputMql,
         inputPocoSource,
+        language: state.language ?? undefined,
       });
       dispatch(outputPocoInferenceSuccess(result.source));
     } catch (error) {

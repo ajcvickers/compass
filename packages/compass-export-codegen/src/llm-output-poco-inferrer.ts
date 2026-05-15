@@ -1,8 +1,10 @@
 import {
   OUTPUT_POCO_INFERRER_SYSTEM_PROMPT,
+  OUTPUT_POCO_INFERRER_SYSTEM_PROMPT_JAVA,
   buildOutputPocoInferrerUserMessage,
 } from './prompts';
 import { extractCSharp } from './llm-response-parser';
+import type { Language } from './types';
 import type { TranslatorClient, TranslatorResponse } from './translator-client';
 
 export interface InferOutputPocoOptions {
@@ -11,6 +13,10 @@ export interface InferOutputPocoOptions {
   // inferrer needs to see this so its result POCO can reference the correct
   // property names (lookups, projections, etc).
   inputPocoSource: string;
+  // Defaults to 'csharp'. Drives which language's inferrer prompt the LLM
+  // sees — Java needs `@BsonProperty`-annotated POJOs instead of C#
+  // `[BsonElement]`-attributed POCOs.
+  language?: Language;
   signal?: AbortSignal;
 }
 
@@ -35,8 +41,12 @@ export async function inferOutputPoco(
   client: TranslatorClient,
   options: InferOutputPocoOptions
 ): Promise<InferOutputPocoResult> {
+  const systemPrompt =
+    (options.language ?? 'csharp') === 'java'
+      ? OUTPUT_POCO_INFERRER_SYSTEM_PROMPT_JAVA
+      : OUTPUT_POCO_INFERRER_SYSTEM_PROMPT;
   const rawResponse = await client.complete({
-    systemPrompt: OUTPUT_POCO_INFERRER_SYSTEM_PROMPT,
+    systemPrompt,
     messages: [
       {
         role: 'user',

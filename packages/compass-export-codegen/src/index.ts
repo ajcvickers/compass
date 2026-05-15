@@ -10,7 +10,9 @@ export type {
 export type { BuildTranslatorSystemPromptOptions } from './prompts';
 export {
   POCO_INFERRER_SYSTEM_PROMPT,
+  POCO_INFERRER_SYSTEM_PROMPT_JAVA,
   OUTPUT_POCO_INFERRER_SYSTEM_PROMPT,
+  OUTPUT_POCO_INFERRER_SYSTEM_PROMPT_JAVA,
   buildTranslatorSystemPrompt,
   buildTranslatorUserMessage,
   buildRepairUserMessage,

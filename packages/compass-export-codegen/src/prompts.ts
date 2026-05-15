@@ -72,6 +72,93 @@ public class Imdb
 }
 \`\`\``;
 
+// Java POJO inferrer. Mirror of the C# one above, adapted to Java's
+// annotation style and type system. The driver's POJO codec uses
+// `@BsonId` / `@BsonProperty("name")` from the
+// `org.bson.codecs.pojo.annotations` package.
+export const POCO_INFERRER_SYSTEM_PROMPT_JAVA = `You infer a single Java POJO class that represents one input document of the source collection
+for a MongoDB MQL aggregation pipeline. The class will be deserialized by the MongoDB Java driver's POJO codec.
+
+## Output contract
+Call the \`emitCode\` tool with the POJO source as the \`csharp\` argument (the parameter name is historical — the value is Java).
+The source contains one \`public class Doc\` definition (plus any nested classes it needs).
+- No \`package\` line, no \`import\` statements — the wrapper adds those.
+- Every field except the \`_id\` field MUST declare \`@BsonProperty("<exact_mongo_field_name>")\`
+  using the field name as it appears in the canonical-JSON pipeline (case-sensitive).
+  Without this annotation, the POJO codec defaults to the Java field name (e.g. \`title\`),
+  which only matches by accident; queries against a typed collection would match zero
+  documents whenever the Java casing differs from the BSON casing.
+- The \`_id\` field uses \`@BsonId public ObjectId id;\` (no \`@BsonProperty\`).
+  Include it unless the pipeline clearly excludes \`_id\`.
+- Use \`public\` fields (or fields with public getters / setters) — the POJO codec
+  needs visible accessors. Public-field style is the simplest; the codec also accepts
+  no-arg constructors with private fields + JavaBean accessors.
+
+## Type inference
+- Numeric context ($sum/$avg/$gt/$lt with a number literal) → \`double\` (or \`int\`/\`long\`
+  if literal is integral). Prefer \`int\` for counts and \`long\` when MongoDB would store
+  the value as Int64.
+- Date context ($dateToString, comparison to ISODate, etc.) → \`java.util.Date\` (or
+  \`java.time.Instant\` if the user has the bson-record-codec or a custom codec — but
+  \`Date\` is the default-compatible choice).
+- Array context ($unwind target, $size, $arrayElemAt) → \`java.util.List<T>\` for an
+  inferable T, else \`java.util.List<org.bson.Document>\`.
+- Nested path like "a.b.c" → nested class \`A { B b; }\` etc. Name nested classes after
+  the path segments (PascalCase). Nested classes follow the same rules: every field
+  has \`@BsonProperty\`, and the class is plain (no extra annotations needed — the POJO
+  codec ignores unmapped fields by default in 5.x).
+- When uncertain, prefer \`org.bson.Document\` over guessing a wrong shape.
+
+## Example
+
+MQL:
+\`\`\`js
+db.movies.aggregate([
+  { $match: { year: { $gte: 2000 } } },
+  { $group: { _id: "$rated", total: { $sum: 1 } } }
+])
+\`\`\`
+
+Output:
+\`\`\`java
+public class Doc {
+    @BsonId
+    public ObjectId id;
+
+    @BsonProperty("year")
+    public int year;
+
+    @BsonProperty("rated")
+    public String rated;
+}
+\`\`\`
+
+## Example 2 (with unwind and nested path)
+
+MQL:
+\`\`\`js
+db.movies.aggregate([{ $unwind: "$genres" }, { $sort: { "imdb.rating": -1 } }])
+\`\`\`
+
+Output:
+\`\`\`java
+public class Doc {
+    @BsonId
+    public ObjectId id;
+
+    @BsonProperty("genres")
+    public java.util.List<String> genres;
+
+    @BsonProperty("imdb")
+    public Imdb imdb;
+}
+
+public class Imdb {
+    @BsonProperty("rating")
+    public double rating;
+}
+\`\`\``;
+
 const BSON_STYLE_BLOCK = `## Style: BsonDocument
 T = \`BsonDocument\`. Build each stage as \`new BsonDocument("$op", ...)\`.
 Final line should be: \`return collection.Aggregate<BsonDocument>(pipeline).ToList();\``;
@@ -647,6 +734,99 @@ Result POCO:
 public class Result
 {
     [BsonElement("recent")] public long Recent { get; set; }
+}
+\`\`\``;
+
+// Java sibling. Same shape as the C# variant, but the LLM emits Java
+// classes with `@BsonId` / `@BsonProperty` annotations instead of C#
+// attributes. The compound-`_id` case still requires a nested class
+// (e.g. `ResultKey`) so the driver decodes the sub-document into a
+// typed shape rather than a flat string.
+export const OUTPUT_POCO_INFERRER_SYSTEM_PROMPT_JAVA = `You infer a Java POJO that represents one **output** document of a MongoDB MQL aggregation pipeline. The class will be decoded by the MongoDB Java driver's POJO codec.
+
+You will be shown both the aggregation pipeline AND the **input** POJO (\`Doc\`).
+Your job is to determine what one document looks like after the pipeline runs,
+and emit a Java class named \`Result\` (plus any nested classes it depends on).
+
+## Output contract
+Call the \`emitCode\` tool with the POJO source as the \`csharp\` argument (the
+parameter name is historical — the value is Java).
+
+- The top-level class MUST be named \`Result\`.
+- No \`package\` line, no \`import\` statements — the wrapper adds those.
+- Every field MUST declare \`@BsonProperty("<exact_mongo_field_name>")\` matching
+  the field name in the pipeline's output (case-sensitive). The POJO codec
+  defaults to the Java field name without this annotation.
+- For the \`_id\` produced by \`$group\`:
+  - If \`_id\` is a single scalar (e.g. \`_id: "$rated"\`), declare
+    \`@BsonProperty("_id") public String id;\` (or the appropriate scalar type).
+  - If \`_id\` is a compound document (e.g. \`_id: { genre: "$genres", rated: "$rated" }\`),
+    declare a nested class (e.g. \`ResultKey\`) for it and reference it as
+    \`@BsonProperty("_id") public ResultKey id;\`. The nested class declares one
+    field per key, each with its own \`@BsonProperty\`.
+- Public-field POJOs are fine for the codec (or use private fields + getters /
+  setters — same effect). Don't add custom constructors unless needed.
+- For numeric accumulators ($sum, $count): \`int\` if the value is integral, \`long\`
+  for large counts you expect, \`double\` for $avg.
+- For arrays ($push, $addToSet): \`java.util.List<T>\` for an inferable T, else
+  \`java.util.List<org.bson.Document>\`.
+
+## When the pipeline preserves shape
+If the pipeline contains only \`$match\`, \`$sort\`, \`$limit\`, \`$skip\`, \`$redact\`
+(i.e. nothing transforms the document shape), DO NOT emit a Result POJO —
+the input \`Doc\` already models the output. In that case, call the tool with
+an empty string for \`csharp\` (or omit the \`Result\` class entirely).
+
+## Example 1 — $group with compound _id and $avg
+
+Pipeline:
+\`\`\`js
+db.movies.aggregate([
+  { $unwind: "$genres" },
+  { $group: {
+      _id: { genre: "$genres", rated: "$rated" },
+      count: { $sum: 1 },
+      avgRating: { $avg: "$imdb.rating" }
+  }},
+  { $sort: { count: -1 } },
+  { $limit: 10 }
+])
+\`\`\`
+
+Result POJO:
+\`\`\`java
+public class Result {
+    @BsonProperty("_id")
+    public ResultKey id;
+
+    @BsonProperty("count")
+    public int count;
+
+    @BsonProperty("avgRating")
+    public double avgRating;
+}
+
+public class ResultKey {
+    @BsonProperty("genre")
+    public String genre;
+
+    @BsonProperty("rated")
+    public String rated;
+}
+\`\`\`
+
+## Example 2 — $count
+
+Pipeline:
+\`\`\`js
+db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $count: "recent" }])
+\`\`\`
+
+Result POJO:
+\`\`\`java
+public class Result {
+    @BsonProperty("recent")
+    public long recent;
 }
 \`\`\``;
 
