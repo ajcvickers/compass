@@ -170,6 +170,14 @@ public class Result
     ]),
     operators: ['$match', '$gt', '$addFields', '$divide', '$project'],
     styles: ['bson', 'builders', 'linq'],
+    outputPocoSource: `[BsonIgnoreExtraElements]
+public class Result
+{
+    [BsonElement("title")]
+    public string? Title { get; set; }
+    [BsonElement("hours")]
+    public double Hours { get; set; }
+}`,
   },
   {
     id: 'count-recent',

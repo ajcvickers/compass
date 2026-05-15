@@ -159,12 +159,18 @@ const MONGO_COLLECTION = process.env.LLM_TEST_MONGODB_COLLECTION ?? 'movies';
                 // eslint-disable-next-line no-invalid-this
                 this.skip();
               }
+              // Comments in the bundled POCO mention `.ToBsonDocument()` —
+              // strip them before checking the emission so the regex only
+              // sees executable code.
+              const sourceNoComments = result.csharp
+                .replace(/\/\*[\s\S]*?\*\//g, '')
+                .replace(/\/\/[^\n]*/g, '');
               const signature =
                 /public\s+static\s+IEnumerable<\s*Result\s*>\s+Run\s*\(/.test(
-                  result.csharp
+                  sourceNoComments
                 );
               const hasReshape = /\.ToBsonDocument\s*\(\s*\)/.test(
-                result.csharp
+                sourceNoComments
               );
               if (!signature || hasReshape) {
                 // eslint-disable-next-line no-console
