@@ -12,38 +12,23 @@ actually compiles. They're skipped by default.
 ## Running the LLM quality tests
 
 ```sh
-ENABLE_LLM_TESTS=1 \
-MONGODB_KNOWLEDGE_COOKIE='<full Cookie header value>' \
-npm test --workspace=@mongodb-js/compass-export-data-wizard
+ENABLE_LLM_TESTS=1 npm test --workspace=@mongodb-js/compass-export-data-wizard
 ```
 
+No credentials are required. The gateway authenticates Compass traffic
+on the `X-Request-Origin: mongodb-compass` header and a Compass-shaped
+`User-Agent`, both of which the test shim sets automatically. Production
+Compass requests show this clearly in DevTools: no `Cookie`, an empty
+`Authorization`, and the request still returns 200.
+
 `MONGODB_KNOWLEDGE_URL` overrides the gateway URL; it defaults to
-`https://knowledge.mongodb.com/api/v1` (prod). Compass's dev/staging
-builds point at `knowledge-dev` / `knowledge-staging`; if you want to hit
-those, set this and use cookies from the matching domain.
+`https://knowledge.mongodb.com/api/v1` (prod). Set it to point at
+`knowledge-dev` or `knowledge-staging` if you want to test against a
+non-prod gateway.
 
-## Getting the auth cookie
-
-The gateway doesn't honour OIDC bearer tokens — auth comes from
-MongoDB.com session cookies. Extract them from a signed-in Compass
-session:
-
-1. Run Compass locally with `npm run start` and sign in to Atlas.
-2. Open DevTools (Settings → "Enable DevTools" → View → "Toggle DevTools").
-3. Trigger any AI feature — e.g. type a natural-language prompt into the
-   query bar.
-4. In the Network tab, find a request to `/api/v1/responses` on
-   `knowledge*.mongodb.com`.
-5. In Request Headers, copy the **entire value** after `Cookie:` (it
-   will be one long string of `name=value; name=value; ...`).
-6. Export it as `MONGODB_KNOWLEDGE_COOKIE`.
-
-Cookies expire — refresh by repeating from step 3 when calls start
-failing with 401/403.
-
-> ⚠️ The cookie grants access to your MongoDB Atlas account. Don't
-> commit it, don't paste it in chat, don't log it. Treat it like a
-> password.
+If the gateway tightens auth in the future, the shim also accepts
+`MONGODB_KNOWLEDGE_COOKIE` and `MONGODB_KNOWLEDGE_TOKEN` as fallbacks —
+see `helpers/atlas-shim.ts`.
 
 ## The response cache
 

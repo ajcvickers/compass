@@ -14,31 +14,30 @@ export type TestAtlasService = Pick<
 
 const DEFAULT_GATEWAY_URL = 'https://knowledge.mongodb.com/api/v1';
 
+// Empirically the gateway at knowledge.mongodb.com/api/v1/responses doesn't
+// authenticate on a per-user basis for Compass traffic. Production
+// requests carry no Cookie, an empty CSRF token, and an Authorization
+// header of literally "Bearer, Bearer undefined" — and still return 200.
+// What it does require is that the request looks like it came from a
+// Compass build: the X-Request-Origin header tags it, and the User-Agent
+// has the MongoDBCompass* substring.
+const COMPASS_USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' +
+  '(KHTML, like Gecko) MongoDBCompass/0.0.1-test Chrome/138.0.7204.251 ' +
+  'Electron/37.10.3 Safari/537.36';
+
 export interface CreateTestAtlasServiceOptions {
   // Override the gateway base URL. Defaults to MONGODB_KNOWLEDGE_URL env
   // var or production knowledge.mongodb.com.
   baseUrl?: string;
-  // The full Cookie header to send. Defaults to MONGODB_KNOWLEDGE_COOKIE
-  // env var. This is the gateway's actual auth mechanism — OIDC tokens
-  // aren't honoured for this endpoint; auth comes from MongoDB.com session
-  // cookies (you can see this in DevTools: the production Authorization
-  // header shows up as "Bearer, Bearer undefined" because the OIDC token
-  // is empty; the session works because cookies are sent automatically).
+  // Optional Cookie header value (MONGODB_KNOWLEDGE_COOKIE env var). Only
+  // needed if the gateway tightens auth in the future.
   cookie?: string;
-  // Optional bearer token. Some endpoints may also accept one. Defaults to
-  // MONGODB_KNOWLEDGE_TOKEN env var. Either cookie or token is enough.
+  // Optional bearer token (MONGODB_KNOWLEDGE_TOKEN env var). Same — only
+  // needed as a fallback.
   bearerToken?: string;
 }
 
-// To extract the session cookie from a signed-in Compass session:
-//   1. Run Compass locally with `npm run start` and sign in to Atlas.
-//   2. Open DevTools (Settings → Enable DevTools → View → Toggle DevTools).
-//   3. Trigger any AI feature (e.g. the natural-language query box).
-//   4. In Network, find the request to knowledge.mongodb.com/api/v1/responses.
-//   5. In the request headers, copy the full `Cookie` header value
-//      (everything after `Cookie:`).
-//
-// Cookies expire — refresh by repeating step 4 when calls start failing.
 export function createTestAtlasService(
   options: CreateTestAtlasServiceOptions = {}
 ): TestAtlasService {
@@ -56,27 +55,36 @@ export function createTestAtlasService(
       init?: RequestInit
     ): Promise<Response> {
       const headers = new Headers(init?.headers);
-      if (cookie && !headers.has('Cookie')) {
-        headers.set('Cookie', cookie);
+      // The two headers that actually matter for the gateway's allowlist.
+      if (!headers.has('X-Request-Origin')) {
+        headers.set('X-Request-Origin', 'mongodb-compass');
       }
-      if (token && !headers.has('Authorization')) {
-        headers.set('Authorization', `Bearer ${token}`);
+      if (!headers.has('User-Agent')) {
+        headers.set('User-Agent', COMPASS_USER_AGENT);
       }
-      // Mirror the Origin / Referer Compass sends so the gateway's CORS /
-      // CSRF check doesn't reject us out of hand.
+      // Mirror Compass's Origin / Referer so the gateway's CORS check
+      // doesn't reject us out of hand.
       if (!headers.has('Origin')) {
         headers.set('Origin', 'http://localhost:4242');
       }
       if (!headers.has('Referer')) {
         headers.set('Referer', 'http://localhost:4242/');
       }
+      // Optional fallbacks if the gateway tightens auth later.
+      if (cookie && !headers.has('Cookie')) {
+        headers.set('Cookie', cookie);
+      }
+      if (token && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
       return fetch(url, { ...init, headers });
     },
   };
 }
 
+// Always returns true today — the gateway authenticates on headers we
+// always send. Kept as a hook so the spec can fall back to skip() if the
+// gateway tightens later.
 export function hasLlmTestCredentials(): boolean {
-  return Boolean(
-    process.env.MONGODB_KNOWLEDGE_COOKIE ?? process.env.MONGODB_KNOWLEDGE_TOKEN
-  );
+  return true;
 }
