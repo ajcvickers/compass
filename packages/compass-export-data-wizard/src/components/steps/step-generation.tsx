@@ -4,6 +4,7 @@ import {
   Banner,
   Body,
   Button,
+  Code,
   Icon,
   SpinLoader,
   css,
@@ -13,8 +14,25 @@ import {
   cancelGeneration,
   type GenerationProgressEntry,
   type GenerationState,
+  type WizardLanguage,
   type WizardState,
 } from '../../modules/wizard';
+
+// LeafyGreen's Code component uses Prism-style language identifiers; the
+// wizard's `WizardLanguage` happens to match for csharp/python/java but
+// keeping the mapping explicit insulates us if either side drifts.
+function codeLanguageFor(language: WizardLanguage | null): string {
+  switch (language) {
+    case 'java':
+      return 'java';
+    case 'python':
+      return 'python';
+    case 'csharp':
+    case null:
+    default:
+      return 'csharp';
+  }
+}
 
 const wrapperStyles = css({
   display: 'flex',
@@ -37,16 +55,26 @@ const entryStyles = css({
   gap: spacing[200],
 });
 
+const codeStyles = css({
+  maxHeight: '40vh',
+  overflow: 'auto',
+});
+
 interface StepGenerationProps {
+  language: WizardLanguage | null;
   generation: GenerationState;
   onCancel: () => void;
 }
 
 export function UnconnectedStepGeneration({
+  language,
   generation,
   onCancel,
 }: StepGenerationProps) {
   const progress = 'progress' in generation ? generation.progress : [];
+  const hasCode =
+    (generation.phase === 'success' || generation.phase === 'failure') &&
+    !!generation.csharp;
 
   return (
     <div data-testid="wizard-step-generation" className={wrapperStyles}>
@@ -64,6 +92,20 @@ export function UnconnectedStepGeneration({
         <Banner variant="danger" data-testid="wizard-generation-error">
           {generation.message}
         </Banner>
+      )}
+
+      {/* Show the generated source on both terminal phases. On failure the
+          user sees exactly what the LLM emitted alongside the error, so
+          they can spot the problem (or take it elsewhere) without having
+          to advance to the Result step. */}
+      {hasCode && (
+        <Code
+          className={codeStyles}
+          data-testid="wizard-generation-code"
+          language={codeLanguageFor(language)}
+        >
+          {generation.csharp}
+        </Code>
       )}
 
       {generation.phase === 'running' && (
@@ -141,6 +183,7 @@ function OutcomeIcon({
 
 export const StepGeneration = connect(
   (state: WizardState) => ({
+    language: state.language,
     generation: state.generation,
   }),
   {

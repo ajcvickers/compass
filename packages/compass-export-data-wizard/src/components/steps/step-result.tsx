@@ -10,8 +10,22 @@ import {
 import type {
   GenerationProgressEntry,
   GenerationState,
+  WizardLanguage,
   WizardState,
 } from '../../modules/wizard';
+
+function codeLanguageFor(language: WizardLanguage | null): string {
+  switch (language) {
+    case 'java':
+      return 'java';
+    case 'python':
+      return 'python';
+    case 'csharp':
+    case null:
+    default:
+      return 'csharp';
+  }
+}
 
 const wrapperStyles = css({
   display: 'flex',
@@ -27,10 +41,14 @@ const codeStyles = css({
 const bannerStyles = css({});
 
 interface StepResultProps {
+  language: WizardLanguage | null;
   generation: GenerationState;
 }
 
-export function UnconnectedStepResult({ generation }: StepResultProps) {
+export function UnconnectedStepResult({
+  language,
+  generation,
+}: StepResultProps) {
   if (generation.phase === 'idle' || generation.phase === 'running') {
     return (
       <div data-testid="wizard-step-result">
@@ -55,7 +73,7 @@ export function UnconnectedStepResult({ generation }: StepResultProps) {
       <Code
         className={codeStyles}
         data-testid="wizard-result-code"
-        language="csharp"
+        language={codeLanguageFor(language)}
       >
         {generation.csharp || '// (no code produced)'}
       </Code>
@@ -90,5 +108,6 @@ function DiagnosticsSummary({
 }
 
 export const StepResult = connect((state: WizardState) => ({
+  language: state.language,
   generation: state.generation,
 }))(UnconnectedStepResult);
