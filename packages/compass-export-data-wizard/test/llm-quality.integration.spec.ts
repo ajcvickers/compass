@@ -210,7 +210,7 @@ const MONGO_COLLECTION = process.env.LLM_TEST_MONGODB_COLLECTION ?? 'movies';
 
               const [expected, actual] = await Promise.all([
                 runMqlBaseline({
-                  uri: MONGO_URI!,
+                  uri: MONGO_URI,
                   dbName: MONGO_DB,
                   collectionName: MONGO_COLLECTION,
                   pipelineJson: fixture.normalizedPipelineJson,
@@ -218,7 +218,7 @@ const MONGO_COLLECTION = process.env.LLM_TEST_MONGODB_COLLECTION ?? 'movies';
                 runGeneratedCSharp({
                   csharp: result.csharp,
                   style,
-                  uri: MONGO_URI!,
+                  uri: MONGO_URI,
                   dbName: MONGO_DB,
                   collectionName: MONGO_COLLECTION,
                 }),

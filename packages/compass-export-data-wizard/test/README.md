@@ -93,9 +93,17 @@ Delete `.cache-llm/` to fully reset.
 
 - `fixtures/pipelines.ts` — the MQL test cases. 8 representative pipelines
   ported from `MqlteoPoc.Tests/Cases/TestCases.cs`. Each declares which
-  styles it should compile under.
+  C# styles it should compile under; Python reuses the same MQL.
 - `helpers/atlas-shim.ts` — minimal `AtlasService` stand-in for node-only
   test runs. Uses the bearer token from env.
 - `helpers/cached-translator.ts` — disk-cache wrapper for any
   `TranslatorClient`.
-- `llm-quality.integration.spec.ts` — the spec.
+- `helpers/dotnet-runner.ts` — temp .NET project + execution for C#
+  result equivalence.
+- `helpers/python-runner.ts` — temp Python project + execution for the
+  pymongo `dict`-style result equivalence.
+- `helpers/style-signature.ts` — per-language idiom checks.
+- `llm-quality.integration.spec.ts` — C# harness.
+- `llm-quality-python.integration.spec.ts` — Python harness. Requires
+  python3 + mypy + pymongo installed via
+  `python3 -m pip install --user mypy pymongo`.

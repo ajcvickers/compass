@@ -17,6 +17,7 @@ function renderStep(): { store: WizardStore; track: sinon.SinonStub } {
   const store = configureStore({
     translatorClient: { complete: sinon.stub() },
     dotnetValidatorClient: undefined,
+    pythonValidatorClient: undefined,
     // sinon's stub signature is too permissive for TrackFunction's
     // narrowly-typed overloads; tests assert via track.firstCall.args.
     track: track as never,

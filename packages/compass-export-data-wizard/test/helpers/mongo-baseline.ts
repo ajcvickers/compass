@@ -32,7 +32,7 @@ export async function runMqlBaseline(
       .collection(options.collectionName)
       .aggregate(pipeline)
       .toArray();
-    return docs.map((d) => EJSON.stringify(d, { relaxed: false }) as string);
+    return docs.map((d) => EJSON.stringify(d, { relaxed: false }));
   } finally {
     await client.close();
   }

@@ -1,4 +1,7 @@
-import type { CSharpStyle } from '@mongodb-js/compass-export-codegen';
+import type {
+  CSharpStyle,
+  PythonStyle,
+} from '@mongodb-js/compass-export-codegen';
 
 export interface StyleCheck {
   // True when the generated source uses the idiom we asked the LLM for.
@@ -13,8 +16,14 @@ export interface StyleCheck {
 // constructs as escape hatches — e.g. Builders may .AppendStage a raw
 // BsonDocument when a stage can't be expressed typed — so the rules only
 // reject the obvious idiom leaks.
-export function checkStyle(csharp: string, style: CSharpStyle): StyleCheck {
-  const stripped = stripComments(csharp);
+export function checkStyle(
+  source: string,
+  style: CSharpStyle | PythonStyle
+): StyleCheck {
+  if (style === 'dict') {
+    return checkPythonDict(stripPythonComments(source));
+  }
+  const stripped = stripComments(source);
   switch (style) {
     case 'bson':
       return checkBson(stripped);
@@ -102,8 +111,43 @@ function checkLinq(s: string): StyleCheck {
   return { ok: true };
 }
 
+function checkPythonDict(s: string): StyleCheck {
+  if (!/collection\s*\.\s*aggregate\s*\(/.test(s)) {
+    return {
+      ok: false,
+      reason:
+        'Python dict style must call `collection.aggregate(...)` — found none',
+    };
+  }
+  if (!/\b(?:list|tuple)\s*\(/.test(s)) {
+    return {
+      ok: false,
+      reason:
+        'Python dict style should materialize the cursor (`list(collection.aggregate(...))` or similar) — no materializer found',
+    };
+  }
+  // The dict idiom builds pipelines from dict / list literals. If the LLM
+  // reached for pydantic models we'd see an explicit import or .BaseModel
+  // reference — those are out of scope for the dict style.
+  if (/\bBaseModel\b/.test(s)) {
+    return {
+      ok: false,
+      reason:
+        'Python dict style must not declare Pydantic BaseModel subclasses — that is the typed idiom',
+    };
+  }
+  return { ok: true };
+}
+
 function stripComments(s: string): string {
   // // ... to end of line
   // /* ... */ block
   return s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+}
+
+function stripPythonComments(s: string): string {
+  // Python only has line comments. Triple-quoted strings could match the
+  // marker regexes, but for our purposes that's a false negative we accept
+  // (the same regexes also need to see them in case they contain code).
+  return s.replace(/(^|[^\\])#[^\n]*/g, '$1');
 }

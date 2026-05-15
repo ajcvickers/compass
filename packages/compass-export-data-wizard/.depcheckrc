@@ -7,5 +7,9 @@ ignores:
  - 'chai'
  - 'react-dom'
  - 'xvfb-maybe'
+ # Test-only imports hoisted from the monorepo root; the LLM-quality
+ # harness uses these to run baselines / canonicalize EJSON.
+ - 'bson'
+ - 'mongodb'
 ignore-patterns:
  - 'dist'

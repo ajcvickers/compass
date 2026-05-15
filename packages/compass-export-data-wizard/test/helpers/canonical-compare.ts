@@ -63,8 +63,8 @@ function sortKeys(value: unknown): unknown {
     if ('_bsontype' in value) {
       return value;
     }
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+    const sorted: Record<string, unknown> = Object.create(null);
+    for (const key of Object.keys(value).sort()) {
       sorted[key] = sortKeys((value as Record<string, unknown>)[key]);
     }
     return sorted;

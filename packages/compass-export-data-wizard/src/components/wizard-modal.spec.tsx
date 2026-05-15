@@ -21,6 +21,7 @@ function makeStore(): WizardStore {
   return configureStore({
     translatorClient: { complete: sinon.stub() },
     dotnetValidatorClient: undefined,
+    pythonValidatorClient: undefined,
     // sinon's stub signature is too permissive for TrackFunction's
     // narrowly-typed overloads; the wizard-modal tests don't assert on
     // tracking, so a no-op cast is fine.
