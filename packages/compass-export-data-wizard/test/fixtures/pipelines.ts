@@ -72,10 +72,17 @@ public class Imdb
 // `Double` wrappers for nullability (the POJO codec needs a no-arg
 // constructor + nullable boxed types to tolerate missing fields).
 //
+// Note: the classes are **package-private** (no `public` modifier).
+// Java permits only one `public class` per source file, and the
+// wrapper emits Doc, Imdb, and Query into a single `Query.java`. Both
+// POJOs remain visible to `Query` since they're in the same
+// `compass.generated` package. Users who want cross-package visibility
+// can promote to public and split files themselves.
+//
 // The MongoDB Java driver's POJO codec in 5.x tolerates extra fields
 // in the source document by default — no equivalent of
 // `[BsonIgnoreExtraElements]` is needed.
-export const MOVIES_POJO = `public class Doc {
+export const MOVIES_POJO = `class Doc {
     @BsonId
     public ObjectId id;
 
@@ -98,7 +105,7 @@ export const MOVIES_POJO = `public class Doc {
     public Imdb imdb;
 }
 
-public class Imdb {
+class Imdb {
     @BsonProperty("rating")
     public Double rating;
 }`;

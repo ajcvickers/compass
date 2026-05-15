@@ -81,8 +81,13 @@ for a MongoDB MQL aggregation pipeline. The class will be deserialized by the Mo
 
 ## Output contract
 Call the \`emitCode\` tool with the POJO source as the \`csharp\` argument (the parameter name is historical — the value is Java).
-The source contains one \`public class Doc\` definition (plus any nested classes it needs).
+The source contains one \`class Doc\` definition (plus any nested classes it needs).
 - No \`package\` line, no \`import\` statements — the wrapper adds those.
+- **Do NOT declare classes as \`public\`.** All classes in this emission go into a
+  single \`Query.java\` file alongside the \`Query\` class itself. Java permits only
+  one \`public class\` per file, and that slot is reserved for \`Query\`. Use plain
+  (package-private) class declarations: \`class Doc { ... }\`. The classes remain
+  visible to \`Query\` because they're in the same package.
 - Every field except the \`_id\` field MUST declare \`@BsonProperty("<exact_mongo_field_name>")\`
   using the field name as it appears in the canonical-JSON pipeline (case-sensitive).
   Without this annotation, the POJO codec defaults to the Java field name (e.g. \`title\`),
@@ -121,7 +126,7 @@ db.movies.aggregate([
 
 Output:
 \`\`\`java
-public class Doc {
+class Doc {
     @BsonId
     public ObjectId id;
 
@@ -142,7 +147,7 @@ db.movies.aggregate([{ $unwind: "$genres" }, { $sort: { "imdb.rating": -1 } }])
 
 Output:
 \`\`\`java
-public class Doc {
+class Doc {
     @BsonId
     public ObjectId id;
 
@@ -153,7 +158,7 @@ public class Doc {
     public Imdb imdb;
 }
 
-public class Imdb {
+class Imdb {
     @BsonProperty("rating")
     public double rating;
 }
@@ -754,6 +759,12 @@ parameter name is historical — the value is Java).
 
 - The top-level class MUST be named \`Result\`.
 - No \`package\` line, no \`import\` statements — the wrapper adds those.
+- **Do NOT declare classes as \`public\`.** All emitted classes (Result and any
+  nested ResultKey etc.) go into a single \`Query.java\` file alongside the
+  \`Query\` class. Java permits only one \`public class\` per file, and that slot
+  is reserved for \`Query\`. Use plain (package-private) class declarations:
+  \`class Result { ... }\`. The classes remain visible to \`Query\` because
+  they're in the same package.
 - Every field MUST declare \`@BsonProperty("<exact_mongo_field_name>")\` matching
   the field name in the pipeline's output (case-sensitive). The POJO codec
   defaults to the Java field name without this annotation.
@@ -795,7 +806,7 @@ db.movies.aggregate([
 
 Result POJO:
 \`\`\`java
-public class Result {
+class Result {
     @BsonProperty("_id")
     public ResultKey id;
 
@@ -806,7 +817,7 @@ public class Result {
     public double avgRating;
 }
 
-public class ResultKey {
+class ResultKey {
     @BsonProperty("genre")
     public String genre;
 
@@ -824,7 +835,7 @@ db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $count: "recent" }]
 
 Result POJO:
 \`\`\`java
-public class Result {
+class Result {
     @BsonProperty("recent")
     public long recent;
 }
