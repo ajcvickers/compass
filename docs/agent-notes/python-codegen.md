@@ -12,7 +12,7 @@ few things bit during the initial implementation.
 interpreter:
 
 ```ts
-exec('python3', ['-m', 'mypy' /* args */, , sourcePath]);
+exec('python3', ['-m', 'mypy', ...flags, sourcePath]);
 ```
 
 The module is importable from whatever interpreter ran the install,
