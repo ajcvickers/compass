@@ -236,6 +236,10 @@ dead-ends don't have to be re-discovered:
 - [Python codegen](docs/agent-notes/python-codegen.md) — `pip --user`
   PATH gotcha, mypy strict-mode rejecting heterogeneous dict literals,
   why we shipped `dict` style before `typed`.
+- [Java codegen](docs/agent-notes/java-codegen.md) — Maven dependency
+  needed alongside the JDK, bson-transpilers' idiomatic vs non-idiomatic
+  Java output, why Java has only two styles (no LINQ equivalent),
+  Maven echoing each diagnostic 3–4 times.
 
 When you discover another non-obvious gotcha worth saving, add (or
 extend) a file in `docs/agent-notes/` and link it from this list.
