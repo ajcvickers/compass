@@ -42,6 +42,9 @@ function fakeTranspiler(output: string): BsonTranspiler {
       python: {
         compile: () => output,
       },
+      java: {
+        compile: () => output,
+      },
     },
   };
 }

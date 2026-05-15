@@ -4,6 +4,7 @@ import {
 } from './deterministic-transpile';
 import { wrapCSharp } from './wrap-csharp';
 import { wrapPython } from './wrap-python';
+import { wrapJava } from './wrap-java';
 import type { Compiler, CompileOutcome } from './repair-loop';
 import type { Language } from './types';
 
@@ -38,10 +39,14 @@ export async function tryDeterministicBson(
     language,
     transpiler: options.transpiler,
   });
-  const wrapped =
-    language === 'python'
-      ? wrapPython({ body, style: 'dict' })
-      : wrapCSharp({ body, style: 'bson' });
+  let wrapped: string;
+  if (language === 'python') {
+    wrapped = wrapPython({ body, style: 'dict' });
+  } else if (language === 'java') {
+    wrapped = wrapJava({ body, style: 'document' });
+  } else {
+    wrapped = wrapCSharp({ body, style: 'bson' });
+  }
   const compileResult = await options.compile(wrapped, {
     signal: options.signal,
   });

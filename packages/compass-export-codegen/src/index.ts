@@ -1,6 +1,7 @@
 export type {
   CSharpStyle,
   FewShotExample,
+  JavaStyle,
   Language,
   PythonStyle,
   Style,
@@ -19,6 +20,7 @@ export {
 
 export { EXAMPLES } from './example-corpus';
 export { PYTHON_EXAMPLES } from './example-corpus-python';
+export { JAVA_EXAMPLES } from './example-corpus-java';
 export { topKExamples } from './example-retriever';
 
 export { extractCSharp } from './llm-response-parser';
@@ -56,6 +58,9 @@ export { wrapCSharp } from './wrap-csharp';
 
 export type { WrapPythonOptions } from './wrap-python';
 export { wrapPython } from './wrap-python';
+
+export type { WrapJavaOptions } from './wrap-java';
+export { wrapJava } from './wrap-java';
 
 export type {
   BsonTranspiler,

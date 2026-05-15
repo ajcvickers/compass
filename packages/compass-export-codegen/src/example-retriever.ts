@@ -1,6 +1,7 @@
 import type { FewShotExample, Language, Style } from './types';
 import { EXAMPLES } from './example-corpus';
 import { PYTHON_EXAMPLES } from './example-corpus-python';
+import { JAVA_EXAMPLES } from './example-corpus-java';
 
 const DEFAULT_K = 3;
 
@@ -10,6 +11,7 @@ const DEFAULT_K = 3;
 const DEFAULT_CORPUS: readonly FewShotExample[] = [
   ...EXAMPLES,
   ...PYTHON_EXAMPLES,
+  ...JAVA_EXAMPLES,
 ];
 
 // Score examples by operator-tag overlap with the query. Higher overlap

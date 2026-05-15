@@ -231,6 +231,9 @@ export function buildTranslatorSystemPrompt(
   if (language === 'python') {
     return buildPythonTranslatorSystemPrompt(options);
   }
+  if (language === 'java') {
+    return buildJavaTranslatorSystemPrompt(options);
+  }
   return buildCSharpTranslatorSystemPrompt(options);
 }
 
@@ -377,12 +380,120 @@ ${examplesBlock}
 `;
 }
 
+const JAVA_DOCUMENT_STYLE_BLOCK = `## Style: document (raw Document pipelines)
+The pipeline is a \`List<Document>\`. Each stage is a \`new Document("$op", ...)\`
+literal; use \`.append(k, v)\` for multi-key Documents.
+
+Final line should be:
+\`return collection.aggregate(pipeline).into(new ArrayList<>());\`
+
+The MongoCollection generic argument is \`Document\` — there's no POJO in
+scope. This style mirrors how the deterministic transpiler emits.`;
+
+const JAVA_POJO_STYLE_BLOCK = `## Style: pojo (typed MongoCollection + Aggregates/Filters helpers)
+T = the supplied POJO \`Doc\`. Use the typed fluent helpers from
+\`com.mongodb.client.model\`:
+
+  \`Aggregates.match(Filters.eq("field", value))\`,
+  \`Aggregates.sort(Sorts.descending("field"))\`,
+  \`Aggregates.group("$keyExpr", Accumulators.sum("count", 1))\`,
+  \`Aggregates.project(Projections.fields(...))\`,
+  \`Aggregates.lookup("from", "localField", "foreignField", "as")\`.
+
+Field names go in the STRING arguments — Java doesn't have C#'s
+expression-tree lambdas, so \`Filters.eq("rated", ...)\` is the typed
+idiom even on a typed collection. Type-safety is on the cursor element,
+not the pipeline construction.
+
+When the pipeline preserves the input shape ($match / $sort / $limit /
+$skip only), the result type is \`Doc\` and \`.into(new ArrayList<>())\`
+returns \`List<Doc>\` directly. When the pipeline transforms shape
+($group, $project to a new shape, $facet, ...), pass the result class
+as the second argument to \`collection.aggregate(pipeline, Result.class)\`
+(or \`Document.class\` if no Result POJO is in scope).
+
+Materialize with \`.into(new ArrayList<>())\` — the wrapper imports
+\`java.util.ArrayList\` and \`java.util.List\`.`;
+
+function buildJavaTranslatorSystemPrompt({
+  style,
+  examples,
+  pocoSource,
+  outputPocoSource,
+  resultTypeName,
+}: BuildTranslatorSystemPromptOptions): string {
+  const styleBlock =
+    style === 'pojo' ? JAVA_POJO_STYLE_BLOCK : JAVA_DOCUMENT_STYLE_BLOCK;
+
+  const pocoBlock =
+    style === 'pojo' && pocoSource && pocoSource.trim().length > 0
+      ? `\n\n## Available POJO\nA POJO named \`Doc\` exists in the same package. Use its property names (and the values of \`@BsonProperty\` annotations on it) when referencing fields.\n\`\`\`java\n${pocoSource}\n\`\`\`\n`
+      : '';
+
+  const outputPocoBlock =
+    style === 'pojo' && outputPocoSource && outputPocoSource.trim().length > 0
+      ? `\n## Available Result POJO\nA second POJO named \`Result\` (plus any nested classes it depends on) exists in the same package. It models one document of the pipeline's output. Pass it as the second argument to \`collection.aggregate(pipeline, Result.class)\` and return \`List<Result>\` directly — do NOT serialize results back through \`Document\`.\n\`\`\`java\n${outputPocoSource}\n\`\`\`\n`
+      : '';
+
+  const collectionTypeArg = style === 'pojo' ? 'Doc' : 'Document';
+
+  const examplesBlock = renderExamplesBlock(examples, 'java', 'Java');
+
+  return `You translate MongoDB MQL aggregation pipelines into Java code that uses the official MongoDB Java driver (org.mongodb:mongodb-driver-sync 5.x).
+
+## Output contract
+Call the \`emitCode\` tool with the **method body** as the \`csharp\` argument
+(the parameter name is historical — the value is plain Java source). No
+prose, no Markdown fences — just the body. The body fills in:
+
+    public static List<${resultTypeName}> run(MongoCollection<${collectionTypeArg}> collection)
+
+Do NOT include the \`package\` line, \`import\` statements, the class
+declaration, or the method signature itself — the wrapper adds those.
+
+The body must end by returning a \`List<${resultTypeName}>\`. Materialize
+with \`.into(new ArrayList<>())\` (don't return the raw \`AggregateIterable\`).
+
+Available imports already in scope:
+\`java.util.List\`, \`java.util.ArrayList\`,
+\`org.bson.Document\`, \`org.bson.types.ObjectId\`,
+\`org.bson.codecs.pojo.annotations.BsonId\`,
+\`org.bson.codecs.pojo.annotations.BsonProperty\`,
+\`com.mongodb.client.MongoCollection\`,
+\`com.mongodb.client.model.Aggregates\`,
+\`com.mongodb.client.model.Filters\`,
+\`com.mongodb.client.model.Sorts\`,
+\`com.mongodb.client.model.Projections\`,
+\`com.mongodb.client.model.Accumulators\`.
+
+## Driver version
+mongodb-driver-sync 5.x. Use \`collection.aggregate(...)\`. Java has no
+LINQ-equivalent; there are only two styles (\`document\` and \`pojo\`) —
+both use \`collection.aggregate(...)\` under the hood.
+
+${styleBlock}${pocoBlock}${outputPocoBlock}
+
+## MQL → Java mapping hints
+- $match → \`Aggregates.match(Filters.X(...))\` or \`new Document("$match", ...)\`
+- $project → \`Aggregates.project(Projections.fields(...))\`
+- $group → \`Aggregates.group(idExpr, Accumulators.X(...))\`
+- $sort → \`Aggregates.sort(Sorts.X("field"))\`
+- $lookup → \`Aggregates.lookup("from", "localField", "foreignField", "as")\`
+- $unwind → \`Aggregates.unwind("$field")\`
+- Accumulators: $sum/$avg/$max/$min/$push/$addToSet →
+  \`Accumulators.sum/avg/max/min/push/addToSet("name", expr)\`.
+- When in doubt, prefer correctness over idiomatic style — fall back to
+  \`Aggregates.X(new Document(...))\` for stages without a typed helper.
+${examplesBlock}
+`;
+}
+
 // Renders the few-shot examples block. The fence language label has to match
 // the target language so the LLM doesn't get confused into emitting the
 // other one.
 function renderExamplesBlock(
   examples: readonly FewShotExample[],
-  fenceLanguage: 'csharp' | 'python',
+  fenceLanguage: 'csharp' | 'python' | 'java',
   prettyLabel: string
 ): string {
   if (examples.length === 0) return '';

@@ -123,6 +123,9 @@ describe('runCodegen (integration)', function () {
         python: {
           compile: () => '[]',
         },
+        java: {
+          compile: () => 'List.of()',
+        },
       },
     };
     const llmStub: TranslatorClient = {

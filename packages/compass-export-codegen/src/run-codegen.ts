@@ -4,6 +4,7 @@ import { repairLoop, type Compiler, type RepairTier } from './repair-loop';
 import type { RepairDiagnostic } from './diagnostic-formatter';
 import { wrapCSharp } from './wrap-csharp';
 import { wrapPython } from './wrap-python';
+import { wrapJava } from './wrap-java';
 import { topKExamples } from './example-retriever';
 import type { FewShotExample, Language, Style } from './types';
 
@@ -95,13 +96,14 @@ export async function runCodegen(
   const language: Language = options.language ?? 'csharp';
   const resultTypeName = resolveResultTypeName(options);
 
-  // Deterministic path: BSON (C#) or dict (Python). Both styles emit
-  // BsonDocument / dict pipelines directly from bson-transpilers' shell
-  // target, so the implementation is shared.
+  // Deterministic path: any (language, style) whose pipeline emission
+  // from bson-transpilers is a drop-in for the language's untyped /
+  // raw-document style. C# bson, Python dict, Java document.
   const isDeterministicEligible =
     !options.forceLlm &&
     ((language === 'csharp' && options.style === 'bson') ||
-      (language === 'python' && options.style === 'dict'));
+      (language === 'python' && options.style === 'dict') ||
+      (language === 'java' && options.style === 'document'));
 
   if (isDeterministicEligible) {
     options.onProgress?.({ phase: 'deterministic-translating' });
@@ -138,16 +140,27 @@ export async function runCodegen(
       language
     );
 
-  const wrap = (body: string): string =>
-    language === 'python'
-      ? wrapPython({ body, style: 'dict' })
-      : wrapCSharp({
-          body,
-          style: options.style as 'bson' | 'builders' | 'linq',
-          pocoSource: options.pocoSource,
-          outputPocoSource: options.outputPocoSource,
-          resultTypeName,
-        });
+  const wrap = (body: string): string => {
+    if (language === 'python') {
+      return wrapPython({ body, style: 'dict' });
+    }
+    if (language === 'java') {
+      return wrapJava({
+        body,
+        style: options.style as 'document' | 'pojo',
+        pocoSource: options.pocoSource,
+        outputPocoSource: options.outputPocoSource,
+        resultTypeName,
+      });
+    }
+    return wrapCSharp({
+      body,
+      style: options.style as 'bson' | 'builders' | 'linq',
+      pocoSource: options.pocoSource,
+      outputPocoSource: options.outputPocoSource,
+      resultTypeName,
+    });
+  };
 
   const llmResult = await repairLoop({
     rawMql: options.rawMql,
@@ -199,13 +212,26 @@ function resolveResultTypeName(options: RunCodegenOptions): string {
   if (options.resultTypeName) {
     return options.resultTypeName;
   }
+  const language = options.language ?? 'csharp';
   // Python doesn't have a C#-style signature element to parameterise; the
   // prompt builder ignores resultTypeName for `language === 'python'`. Pick
   // a stable label so downstream telemetry / progress events have something
   // to render.
-  if ((options.language ?? 'csharp') === 'python') {
+  if (language === 'python') {
     return 'list';
   }
+  if (language === 'java') {
+    if (options.style === 'document') return 'Document';
+    if (
+      options.outputPocoSource &&
+      options.outputPocoSource.trim().length > 0
+    ) {
+      return 'Result';
+    }
+    // Shape-preserving pojo pipelines round-trip into Doc.
+    return 'Doc';
+  }
+  // C#
   if (
     options.style !== 'bson' &&
     options.outputPocoSource &&

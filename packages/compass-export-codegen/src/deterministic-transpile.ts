@@ -19,6 +19,13 @@ export interface BsonTranspiler {
         driverSyntax?: boolean
       ): string;
     };
+    java: {
+      compile(
+        input: string,
+        idiomatic?: boolean,
+        driverSyntax?: boolean
+      ): string;
+    };
   };
 }
 
@@ -57,6 +64,17 @@ export function deterministicTranspileBson(
     // mypy would reject the aggregate call without the type hint.
     return `pipeline: list[dict[str, Any]] = ${expression}
 return list(collection.aggregate(pipeline))`;
+  }
+
+  if (language === 'java') {
+    // Pass `idiomatic = false`: bson-transpilers' default Java target
+    // emits Aggregates/Filters helpers with static-imported names
+    // (`match(gte("year", 2000L))`), which is the "pojo" style. We want
+    // the raw `new Document("$match", new Document(...))` form to match
+    // the `document` style's wrapper imports.
+    const expression = transpiler.shell.java.compile(options.pipeline, false);
+    return `List<Document> pipeline = ${expression};
+return collection.aggregate(pipeline).into(new ArrayList<>());`;
   }
 
   const expression = transpiler.shell.csharp.compile(options.pipeline);
