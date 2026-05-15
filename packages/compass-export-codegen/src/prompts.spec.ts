@@ -10,10 +10,11 @@ import type { FewShotExample } from './types';
 
 const SAMPLE_EXAMPLE: FewShotExample = {
   id: 'match-and-sort',
+  language: 'csharp',
   style: 'builders',
   operators: ['$match', '$sort'],
   mql: 'db.movies.aggregate([{ $match: { year: 2000 } }])',
-  csharp:
+  source:
     'return collection.Aggregate().Match(Builders<Doc>.Filter.Eq(d => d.Year, 2000)).ToList();',
   notes: 'Simple match + sort.',
 };
@@ -157,7 +158,7 @@ describe('buildTranslatorSystemPrompt', function () {
       expect(prompt).to.include('## Examples');
       expect(prompt).to.include('### Example 1 (match-and-sort)');
       expect(prompt).to.include(SAMPLE_EXAMPLE.mql);
-      expect(prompt).to.include(SAMPLE_EXAMPLE.csharp);
+      expect(prompt).to.include(SAMPLE_EXAMPLE.source);
       expect(prompt).to.include(`Notes: ${SAMPLE_EXAMPLE.notes}`);
     });
 

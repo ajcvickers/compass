@@ -41,7 +41,7 @@ export function wrapCSharp(options: WrapCSharpOptions): string {
   const hasOutputPoco =
     options.style !== 'bson' &&
     !!options.outputPocoSource &&
-    options.outputPocoSource!.trim().length > 0;
+    options.outputPocoSource.trim().length > 0;
 
   const resultArg =
     options.resultTypeName ?? (hasOutputPoco ? 'Result' : typeArg);

@@ -3,7 +3,7 @@ import {
   formatDiagnosticsForLlm,
   type RepairDiagnostic,
 } from './diagnostic-formatter';
-import type { CSharpStyle, FewShotExample } from './types';
+import type { FewShotExample, Language, Style } from './types';
 import type { TranslatorClient } from './translator-client';
 
 export interface CompileOutcome {
@@ -42,7 +42,8 @@ export interface RepairLoopProgress {
 export interface RepairLoopOptions {
   rawMql: string;
   normalizedPipelineJson: string;
-  style: CSharpStyle;
+  language?: Language;
+  style: Style;
   pocoSource?: string;
   outputPocoSource?: string;
   resultTypeName: string;
@@ -116,6 +117,7 @@ export async function repairLoop(
       const translation = await translate(tier.client, {
         rawMql: options.rawMql,
         normalizedPipelineJson: options.normalizedPipelineJson,
+        language: options.language,
         style: options.style,
         pocoSource: options.pocoSource,
         outputPocoSource: options.outputPocoSource,

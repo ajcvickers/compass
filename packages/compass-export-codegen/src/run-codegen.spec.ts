@@ -39,6 +39,9 @@ function fakeTranspiler(output: string): BsonTranspiler {
       csharp: {
         compile: () => output,
       },
+      python: {
+        compile: () => output,
+      },
     },
   };
 }
@@ -216,10 +219,11 @@ describe('runCodegen', function () {
       const client = scriptedClient(['return 1;']);
       const example = {
         id: 'custom',
+        language: 'csharp' as const,
         style: 'bson' as const,
         operators: ['$match'],
         mql: 'm',
-        csharp: 'c',
+        source: 'c',
         notes: 'n',
       };
       await runCodegen({

@@ -120,6 +120,9 @@ describe('runCodegen (integration)', function () {
         csharp: {
           compile: () => 'new BsonArray { NOT_A_REAL_SYMBOL }',
         },
+        python: {
+          compile: () => '[]',
+        },
       },
     };
     const llmStub: TranslatorClient = {

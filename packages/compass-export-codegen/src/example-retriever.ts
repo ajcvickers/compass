@@ -1,7 +1,16 @@
-import type { CSharpStyle, FewShotExample } from './types';
+import type { FewShotExample, Language, Style } from './types';
 import { EXAMPLES } from './example-corpus';
+import { PYTHON_EXAMPLES } from './example-corpus-python';
 
 const DEFAULT_K = 3;
+
+// Default corpus is the union of all language corpora — the call site
+// filters by both language and style via the `style` argument and the
+// corpus itself carries the `language` tag on each example.
+const DEFAULT_CORPUS: readonly FewShotExample[] = [
+  ...EXAMPLES,
+  ...PYTHON_EXAMPLES,
+];
 
 // Score examples by operator-tag overlap with the query. Higher overlap
 // ranks first; ties broken by fewer "extra" operators (i.e. prefer the
@@ -10,12 +19,13 @@ const DEFAULT_K = 3;
 // Direct port of MqlteoPoc/Rag/ExampleRetriever.cs:TopK.
 export function topKExamples(
   queryOperators: ReadonlySet<string>,
-  style: CSharpStyle,
+  style: Style,
   k: number = DEFAULT_K,
-  corpus: readonly FewShotExample[] = EXAMPLES
+  corpus: readonly FewShotExample[] = DEFAULT_CORPUS,
+  language?: Language
 ): FewShotExample[] {
   return corpus
-    .filter((e) => e.style === style)
+    .filter((e) => e.style === style && (!language || e.language === language))
     .map((example) => {
       let overlap = 0;
       let extra = 0;

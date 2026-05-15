@@ -12,10 +12,11 @@ import type { FewShotExample } from './types';
 export const EXAMPLES: readonly FewShotExample[] = [
   {
     id: 'bson-match-only',
+    language: 'csharp',
     style: 'bson',
     mql: 'db.movies.aggregate([{ $match: { rated: "PG-13" } }])',
     operators: ['$match'],
-    csharp: `var pipeline = new[]
+    source: `var pipeline = new[]
 {
     new BsonDocument("$match", new BsonDocument("rated", "PG-13"))
 };
@@ -25,10 +26,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'bson-match-group-sort-limit',
+    language: 'csharp',
     style: 'bson',
     mql: 'db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $group: { _id: "$rated", total: { $sum: 1 } } }, { $sort: { total: -1 } }, { $limit: 5 }])',
     operators: ['$match', '$gte', '$group', '$sum', '$sort', '$limit'],
-    csharp: `var pipeline = new[]
+    source: `var pipeline = new[]
 {
     new BsonDocument("$match", new BsonDocument("year", new BsonDocument("$gte", 2000))),
     new BsonDocument("$group", new BsonDocument
@@ -45,10 +47,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'bson-unwind-lookup',
+    language: 'csharp',
     style: 'bson',
     mql: 'db.movies.aggregate([{ $unwind: "$genres" }, { $lookup: { from: "comments", localField: "_id", foreignField: "movie_id", as: "comments" } }])',
     operators: ['$unwind', '$lookup'],
-    csharp: `var pipeline = new[]
+    source: `var pipeline = new[]
 {
     new BsonDocument("$unwind", "$genres"),
     new BsonDocument("$lookup", new BsonDocument
@@ -65,10 +68,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'bson-project-addfields-count',
+    language: 'csharp',
     style: 'bson',
     mql: 'db.movies.aggregate([{ $addFields: { runtime_hours: { $divide: ["$runtime", 60] } } }, { $project: { _id: 0, title: 1, runtime_hours: 1 } }, { $count: "movies_count" }])',
     operators: ['$addFields', '$divide', '$project', '$count'],
-    csharp: `var pipeline = new[]
+    source: `var pipeline = new[]
 {
     new BsonDocument("$addFields", new BsonDocument("runtime_hours",
         new BsonDocument("$divide", new BsonArray { "$runtime", 60 }))),
@@ -86,10 +90,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'builders-match-only',
+    language: 'csharp',
     style: 'builders',
     mql: 'db.movies.aggregate([{ $match: { rated: "PG-13" } }])',
     operators: ['$match'],
-    csharp: `return collection.Aggregate()
+    source: `return collection.Aggregate()
     .Match(Builders<Doc>.Filter.Eq(d => d.Rated, "PG-13"))
     .ToList();`,
     notes:
@@ -97,10 +102,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'builders-match-group-sort-limit',
+    language: 'csharp',
     style: 'builders',
     mql: 'db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $group: { _id: "$rated", total: { $sum: 1 } } }, { $sort: { total: -1 } }, { $limit: 5 }])',
     operators: ['$match', '$gte', '$group', '$sum', '$sort', '$limit'],
-    csharp: `return collection.Aggregate()
+    source: `return collection.Aggregate()
     .Match(Builders<Doc>.Filter.Gte(d => d.Year, 2000))
     .Group(d => d.Rated, g => new BsonDocument
     {
@@ -115,10 +121,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'builders-unwind-lookup',
+    language: 'csharp',
     style: 'builders',
     mql: 'db.movies.aggregate([{ $unwind: "$genres" }, { $lookup: { from: "comments", localField: "_id", foreignField: "movie_id", as: "comments" } }])',
     operators: ['$unwind', '$lookup'],
-    csharp: `return collection.Aggregate()
+    source: `return collection.Aggregate()
     .Unwind<Doc, BsonDocument>(d => d.Genres)
     .Lookup("comments", "_id", "movie_id", "comments")
     .ToList();`,
@@ -127,10 +134,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'builders-project-fallback',
+    language: 'csharp',
     style: 'builders',
     mql: 'db.movies.aggregate([{ $addFields: { runtime_hours: { $divide: ["$runtime", 60] } } }, { $project: { _id: 0, title: 1, runtime_hours: 1 } }])',
     operators: ['$addFields', '$divide', '$project'],
-    csharp: `return collection.Aggregate()
+    source: `return collection.Aggregate()
     .AppendStage<BsonDocument>(new BsonDocument("$addFields",
         new BsonDocument("runtime_hours",
             new BsonDocument("$divide", new BsonArray { "$runtime", 60 }))))
@@ -146,10 +154,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'linq-match-only',
+    language: 'csharp',
     style: 'linq',
     mql: 'db.movies.aggregate([{ $match: { rated: "PG-13" } }])',
     operators: ['$match'],
-    csharp: `return collection.AsQueryable()
+    source: `return collection.AsQueryable()
     .Where(d => d.Rated == "PG-13")
     .ToList();`,
     notes:
@@ -157,10 +166,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'linq-match-group-sort-limit',
+    language: 'csharp',
     style: 'linq',
     mql: 'db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $group: { _id: "$rated", total: { $sum: 1 } } }, { $sort: { total: -1 } }, { $limit: 5 }])',
     operators: ['$match', '$gte', '$group', '$sum', '$sort', '$limit'],
-    csharp: `return collection.AsQueryable()
+    source: `return collection.AsQueryable()
     .Where(d => d.Year >= 2000)
     .GroupBy(d => d.Rated)
     .Select(g => new { _id = g.Key, total = g.Count() })
@@ -174,10 +184,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'linq-unwind-via-selectmany',
+    language: 'csharp',
     style: 'linq',
     mql: 'db.movies.aggregate([{ $unwind: "$genres" }, { $project: { _id: 0, genre: "$genres", title: 1 } }])',
     operators: ['$unwind', '$project'],
-    csharp: `return collection.AsQueryable()
+    source: `return collection.AsQueryable()
     .SelectMany(d => d.Genres, (d, g) => new { Genre = g, d.Title })
     .ToList()
     .Select(x => new BsonDocument { { "genre", x.Genre }, { "title", x.Title } })
@@ -187,10 +198,11 @@ return collection.Aggregate<BsonDocument>(pipeline).ToList();`,
   },
   {
     id: 'linq-count',
+    language: 'csharp',
     style: 'linq',
     mql: 'db.movies.aggregate([{ $match: { year: { $gte: 2000 } } }, { $count: "recent_movies" }])',
     operators: ['$match', '$gte', '$count'],
-    csharp: `var count = collection.AsQueryable()
+    source: `var count = collection.AsQueryable()
     .Where(d => d.Year >= 2000)
     .LongCount();
 return new[] { new BsonDocument("recent_movies", count) };`,

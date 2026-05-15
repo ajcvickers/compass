@@ -10,6 +10,9 @@ function fakeTranspiler(output: string): BsonTranspiler {
       csharp: {
         compile: () => output,
       },
+      python: {
+        compile: () => output,
+      },
     },
   };
 }

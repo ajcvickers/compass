@@ -6,10 +6,11 @@ import type { FewShotExample } from './types';
 
 const EXAMPLE: FewShotExample = {
   id: 'sample',
+  language: 'csharp',
   style: 'builders',
   operators: ['$match'],
   mql: 'db.movies.aggregate([{ $match: { rated: "PG-13" } }])',
-  csharp:
+  source:
     'return collection.Aggregate().Match(Builders<Doc>.Filter.Eq(d => d.Rated, "PG-13")).ToList();',
   notes: 'Simple match.',
 };

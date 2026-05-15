@@ -1,4 +1,10 @@
-export type { CSharpStyle, FewShotExample } from './types';
+export type {
+  CSharpStyle,
+  FewShotExample,
+  Language,
+  PythonStyle,
+  Style,
+} from './types';
 
 export type { BuildTranslatorSystemPromptOptions } from './prompts';
 export {
@@ -12,6 +18,7 @@ export {
 } from './prompts';
 
 export { EXAMPLES } from './example-corpus';
+export { PYTHON_EXAMPLES } from './example-corpus-python';
 export { topKExamples } from './example-retriever';
 
 export { extractCSharp } from './llm-response-parser';
@@ -46,6 +53,9 @@ export { repairLoop } from './repair-loop';
 
 export type { WrapCSharpOptions } from './wrap-csharp';
 export { wrapCSharp } from './wrap-csharp';
+
+export type { WrapPythonOptions } from './wrap-python';
+export { wrapPython } from './wrap-python';
 
 export type {
   BsonTranspiler,

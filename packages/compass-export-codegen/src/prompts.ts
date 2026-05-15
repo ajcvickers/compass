@@ -1,4 +1,4 @@
-import type { CSharpStyle, FewShotExample } from './types';
+import type { CSharpStyle, FewShotExample, Language, Style } from './types';
 
 // Direct port of MqlteoPoc/Ai/Prompts.cs:PocoInferrerSystemPrompt.
 // The wording is load-bearing — the LLM relies on the explicit `[BsonElement]`
@@ -207,7 +207,8 @@ function styleBlockFor(style: CSharpStyle): string {
 }
 
 export interface BuildTranslatorSystemPromptOptions {
-  style: CSharpStyle;
+  language?: Language;
+  style: Style;
   examples: readonly FewShotExample[];
   // POCO source is required for `builders` and `linq` styles, ignored for `bson`.
   pocoSource?: string;
@@ -221,14 +222,26 @@ export interface BuildTranslatorSystemPromptOptions {
   resultTypeName: string;
 }
 
-export function buildTranslatorSystemPrompt({
+// Public dispatcher. Defaults to `csharp` for backwards compatibility — the
+// pre-Python options struct didn't carry a language.
+export function buildTranslatorSystemPrompt(
+  options: BuildTranslatorSystemPromptOptions
+): string {
+  const language = options.language ?? 'csharp';
+  if (language === 'python') {
+    return buildPythonTranslatorSystemPrompt(options);
+  }
+  return buildCSharpTranslatorSystemPrompt(options);
+}
+
+function buildCSharpTranslatorSystemPrompt({
   style,
   examples,
   pocoSource,
   outputPocoSource,
   resultTypeName,
 }: BuildTranslatorSystemPromptOptions): string {
-  const styleBlock = styleBlockFor(style);
+  const styleBlock = styleBlockFor(style as CSharpStyle);
 
   const pocoBlock =
     style !== 'bson' && pocoSource && pocoSource.trim().length > 0
@@ -240,20 +253,7 @@ export function buildTranslatorSystemPrompt({
       ? `\n## Available Result POCO\nA second POCO named \`Result\` (plus any nested classes it depends on) exists in the same namespace. It models one document of the **pipeline's output**. Project into \`Result\` server-side and return \`IEnumerable<Result>\` from \`Run(...)\` — do NOT do a trailing client-side \`.ToBsonDocument()\` reshape.\n\`\`\`csharp\n${outputPocoSource}\n\`\`\`\n`
       : '';
 
-  const examplesBlock =
-    examples.length === 0
-      ? ''
-      : '\n\n## Examples\n' +
-        examples
-          .map(
-            (e, i) =>
-              `### Example ${i + 1} (${e.id})\nMQL:\n\`\`\`js\n${
-                e.mql
-              }\n\`\`\`\nC#:\n\`\`\`csharp\n${e.csharp}\n\`\`\`\nNotes: ${
-                e.notes
-              }`
-          )
-          .join('\n\n');
+  const examplesBlock = renderExamplesBlock(examples, 'csharp', 'C#');
 
   const collectionTypeArg = style === 'bson' ? 'BsonDocument' : 'Doc';
 
@@ -307,6 +307,98 @@ ${styleBlock}${pocoBlock}${outputPocoBlock}
 - When in doubt, prefer correctness over idiomatic style — fall back to raw \`BsonDocument\` stages via \`.AppendStage<BsonDocument>(...)\`.
 ${examplesBlock}
 `;
+}
+
+// Python translator system prompt. Mirrors the C# variant in structure but
+// targets pymongo. Only the `dict` style is supported today — pipelines are
+// built as a list of dicts and materialized via list(collection.aggregate()).
+const PYTHON_DICT_STYLE_BLOCK = `## Style: dict (pymongo)
+The pipeline is a list of dict literals using \`$\`-prefixed operator keys
+and \`$<field>\` references for field paths. The function ends with
+\`return list(collection.aggregate(pipeline))\`.
+
+Operator keys, field paths, and any reserved words go in double-quoted string
+keys. Comparison operators ($gte / $lt / ...) nest inside their value dict.
+
+**Annotate the pipeline as \`list[dict[str, Any]]\`** when you bind it to a
+variable, e.g.:
+
+    pipeline: list[dict[str, Any]] = [
+        {"$match": {"year": {"$gte": 2000}}},
+    ]
+    return list(collection.aggregate(pipeline))
+
+Without the annotation mypy infers \`list[dict[str, object]]\` for heterogeneous
+literals, which doesn't satisfy pymongo's \`Sequence[Mapping[str, Any]]\` argument
+type.`;
+
+function buildPythonTranslatorSystemPrompt({
+  examples,
+}: BuildTranslatorSystemPromptOptions): string {
+  const examplesBlock = renderExamplesBlock(examples, 'python', 'Python');
+
+  return `You translate MongoDB MQL aggregation pipelines into Python code that uses pymongo (the official MongoDB Python driver, version 4.x).
+
+## Output contract
+Call the \`emitCode\` tool with the **function body** as the \`csharp\` argument
+(the parameter name is historical — the value is plain Python source).
+No prose, no Markdown fences — just the body. The body fills in:
+
+    def run(collection):
+        # body goes here
+        return list(collection.aggregate(pipeline))
+
+Do NOT include the \`def\` line, \`import\` statements, or type annotations
+on \`run\` itself — the wrapper adds those.
+
+The body must end by returning a list of dicts. Materialize the cursor with
+\`list(...)\` so the caller can iterate the result more than once and so
+serialization downstream is straightforward.
+
+Available imports already in scope:
+\`from pymongo.collection import Collection\`,
+\`from typing import Any\`.
+
+## Driver version
+pymongo 4.x. Use \`collection.aggregate(...)\`. Do not import the deprecated
+top-level \`pymongo.MongoClient\` to construct anything inside \`run\` — the
+caller supplies the collection.
+
+${PYTHON_DICT_STYLE_BLOCK}
+
+## MQL → Python mapping hints
+- Every stage is a dict with a single \`$\`-prefixed key naming the operator.
+- Field paths are strings prefixed with \`$\` (e.g. \`"$year"\`, \`"$imdb.rating"\`).
+- Comparison operators ($gte / $gt / $lte / $lt / $eq / $ne / $in / $nin) nest
+  inside the value dict for that field.
+- Booleans are Python \`True\`/\`False\`. \`null\` is \`None\`.
+- Integers are Python ints; floats are Python floats. Quote keys, not values.
+${examplesBlock}
+`;
+}
+
+// Renders the few-shot examples block. The fence language label has to match
+// the target language so the LLM doesn't get confused into emitting the
+// other one.
+function renderExamplesBlock(
+  examples: readonly FewShotExample[],
+  fenceLanguage: 'csharp' | 'python',
+  prettyLabel: string
+): string {
+  if (examples.length === 0) return '';
+  return (
+    '\n\n## Examples\n' +
+    examples
+      .map(
+        (e, i) =>
+          `### Example ${i + 1} (${e.id})\nMQL:\n\`\`\`js\n${
+            e.mql
+          }\n\`\`\`\n${prettyLabel}:\n\`\`\`${fenceLanguage}\n${
+            e.source
+          }\n\`\`\`\nNotes: ${e.notes}`
+      )
+      .join('\n\n')
+  );
 }
 
 export function buildTranslatorUserMessage(

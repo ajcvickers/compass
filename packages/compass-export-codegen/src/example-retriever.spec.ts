@@ -6,34 +6,38 @@ import type { FewShotExample } from './types';
 const FIXTURE_CORPUS: readonly FewShotExample[] = [
   {
     id: 'bson-a',
+    language: 'csharp',
     style: 'bson',
     operators: ['$match'],
     mql: 'a',
-    csharp: 'a',
+    source: 'a',
     notes: '',
   },
   {
     id: 'bson-b',
+    language: 'csharp',
     style: 'bson',
     operators: ['$match', '$group', '$sum'],
     mql: 'b',
-    csharp: 'b',
+    source: 'b',
     notes: '',
   },
   {
     id: 'bson-c',
+    language: 'csharp',
     style: 'bson',
     operators: ['$match', '$group', '$sum', '$sort'],
     mql: 'c',
-    csharp: 'c',
+    source: 'c',
     notes: '',
   },
   {
     id: 'builders-a',
+    language: 'csharp',
     style: 'builders',
     operators: ['$match'],
     mql: 'a',
-    csharp: 'a',
+    source: 'a',
     notes: '',
   },
 ];
@@ -83,18 +87,20 @@ describe('topKExamples', function () {
     const ties: readonly FewShotExample[] = [
       {
         id: 'bson-z',
+        language: 'csharp',
         style: 'bson',
         operators: [],
         mql: '',
-        csharp: '',
+        source: '',
         notes: '',
       },
       {
         id: 'bson-a',
+        language: 'csharp',
         style: 'bson',
         operators: [],
         mql: '',
-        csharp: '',
+        source: '',
         notes: '',
       },
     ];
@@ -158,14 +164,14 @@ describe('EXAMPLES corpus', function () {
     expect(new Set(ids).size).to.equal(ids.length);
   });
 
-  it('has non-empty mql and csharp for every entry', function () {
+  it('has non-empty mql and source for every entry', function () {
     for (const e of EXAMPLES) {
       expect(e.mql, `entry ${e.id} should have mql`).to.have.length.greaterThan(
         0
       );
       expect(
-        e.csharp,
-        `entry ${e.id} should have csharp`
+        e.source,
+        `entry ${e.id} should have source`
       ).to.have.length.greaterThan(0);
     }
   });

@@ -1,13 +1,23 @@
+export type Language = 'csharp' | 'python';
+
 export type CSharpStyle = 'bson' | 'builders' | 'linq';
+// Python `typed` will land in a follow-up once we settle on a Pydantic vs
+// dataclass vs codec_options story. For now only `dict` (raw pymongo) is
+// supported.
+export type PythonStyle = 'dict';
+export type Style = CSharpStyle | PythonStyle;
 
 // One entry in the few-shot corpus driving the LLM translator. The POC
 // scores examples by operator tags during retrieval — we keep the same
-// shape so the corpus can be ported verbatim.
+// shape so the corpus can be ported verbatim. `language` discriminates
+// which target the example belongs to.
 export interface FewShotExample {
   id: string;
-  style: CSharpStyle;
+  language: Language;
+  style: Style;
   operators: string[];
   mql: string;
-  csharp: string;
+  // The generated source — C# or Python depending on `language`.
+  source: string;
   notes: string;
 }

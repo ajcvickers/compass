@@ -3,8 +3,9 @@ import type { BsonTranspiler } from './deterministic-transpile';
 import { repairLoop, type Compiler, type RepairTier } from './repair-loop';
 import type { RepairDiagnostic } from './diagnostic-formatter';
 import { wrapCSharp } from './wrap-csharp';
+import { wrapPython } from './wrap-python';
 import { topKExamples } from './example-retriever';
-import type { CSharpStyle, FewShotExample } from './types';
+import type { FewShotExample, Language, Style } from './types';
 
 export interface CodegenProgress {
   phase:
@@ -25,7 +26,10 @@ export interface CodegenProgress {
 export interface RunCodegenOptions {
   rawMql: string;
   normalizedPipelineJson: string;
-  style: CSharpStyle;
+  // Defaults to 'csharp' so existing callers don't have to change. Drives
+  // wrapper selection, deterministic-path selection, and prompt language.
+  language?: Language;
+  style: Style;
   pocoSource?: string;
   // Optional output POCO source — when provided (typically by the wizard's
   // output-POCO inferrer), the wrapper emits it alongside the input POCO and
@@ -74,18 +78,29 @@ export interface RunCodegenResult {
 
 // Orchestrates the deterministic-first, LLM-fallback flow.
 //
-// - BSON style: try bson-transpilers first; if the wrapped output compiles,
-//   return it. Otherwise fall through to the LLM repair loop.
-// - Builders / LINQ: skip the deterministic path (out of scope for now —
+// - C# BSON style: try bson-transpilers first; if the wrapped output
+//   compiles, return it. Otherwise fall through to the LLM repair loop.
+// - C# Builders / LINQ: skip the deterministic path (out of scope for now —
 //   see decision (4) in the plan) and go straight to the LLM.
+// - Python `dict` style: deterministic transpile via bson-transpilers'
+//   Python target; same fall-through behaviour as C# BSON.
 export async function runCodegen(
   options: RunCodegenOptions
 ): Promise<RunCodegenResult> {
+  const language: Language = options.language ?? 'csharp';
   const resultTypeName = resolveResultTypeName(options);
 
-  if (options.style === 'bson') {
+  // Deterministic path: BSON (C#) or dict (Python). Both styles emit
+  // BsonDocument / dict pipelines directly from bson-transpilers' shell
+  // target, so the implementation is shared.
+  const isDeterministicEligible =
+    (language === 'csharp' && options.style === 'bson') ||
+    (language === 'python' && options.style === 'dict');
+
+  if (isDeterministicEligible) {
     options.onProgress?.({ phase: 'deterministic-translating' });
     const deterministic = await tryDeterministicBson({
+      language,
       pipeline: options.rawMql,
       compile: options.compile,
       transpiler: options.transpiler,
@@ -112,12 +127,26 @@ export async function runCodegen(
     topKExamples(
       options.queryOperators ?? new Set<string>(),
       options.style,
-      options.examplesK ?? 3
+      options.examplesK ?? 3,
+      undefined,
+      language
     );
+
+  const wrap = (body: string): string =>
+    language === 'python'
+      ? wrapPython({ body, style: 'dict' })
+      : wrapCSharp({
+          body,
+          style: options.style as 'bson' | 'builders' | 'linq',
+          pocoSource: options.pocoSource,
+          outputPocoSource: options.outputPocoSource,
+          resultTypeName,
+        });
 
   const llmResult = await repairLoop({
     rawMql: options.rawMql,
     normalizedPipelineJson: options.normalizedPipelineJson,
+    language,
     style: options.style,
     pocoSource: options.pocoSource,
     outputPocoSource: options.outputPocoSource,
@@ -125,17 +154,7 @@ export async function runCodegen(
     examples,
     primary: options.primary,
     escalation: options.escalation,
-    compile: (body, opts) =>
-      options.compile(
-        wrapCSharp({
-          body,
-          style: options.style,
-          pocoSource: options.pocoSource,
-          outputPocoSource: options.outputPocoSource,
-          resultTypeName,
-        }),
-        opts
-      ),
+    compile: (body, opts) => options.compile(wrap(body), opts),
     onProgress: (info) =>
       options.onProgress?.({
         phase: `llm-${info.phase}`,
@@ -147,17 +166,9 @@ export async function runCodegen(
     signal: options.signal,
   });
 
-  const wrappedCsharp = wrapCSharp({
-    body: llmResult.csharp,
-    style: options.style,
-    pocoSource: options.pocoSource,
-    outputPocoSource: options.outputPocoSource,
-    resultTypeName,
-  });
-
   return {
     success: llmResult.success,
-    csharp: wrappedCsharp,
+    csharp: wrap(llmResult.csharp),
     diagnostics: llmResult.diagnostics,
     source: 'llm',
     llm: {
@@ -181,6 +192,13 @@ export async function runCodegen(
 function resolveResultTypeName(options: RunCodegenOptions): string {
   if (options.resultTypeName) {
     return options.resultTypeName;
+  }
+  // Python doesn't have a C#-style signature element to parameterise; the
+  // prompt builder ignores resultTypeName for `language === 'python'`. Pick
+  // a stable label so downstream telemetry / progress events have something
+  // to render.
+  if ((options.language ?? 'csharp') === 'python') {
+    return 'list';
   }
   if (
     options.style !== 'bson' &&

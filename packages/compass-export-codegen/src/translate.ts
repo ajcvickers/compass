@@ -4,7 +4,7 @@ import {
   buildTranslatorUserMessage,
 } from './prompts';
 import { extractCSharp } from './llm-response-parser';
-import type { CSharpStyle, FewShotExample } from './types';
+import type { FewShotExample, Language, Style } from './types';
 import type {
   TranslatorClient,
   TranslatorMessage,
@@ -22,8 +22,12 @@ export interface RepairHistoryEntry {
 export interface TranslateOptions {
   rawMql: string;
   normalizedPipelineJson: string;
-  style: CSharpStyle;
-  // Required for `builders` and `linq` styles; ignored for `bson`.
+  // Defaults to 'csharp' for backwards compatibility. Drives which prompt
+  // builder runs.
+  language?: Language;
+  style: Style;
+  // Required for `builders` and `linq` styles; ignored for `bson` and for
+  // Python.
   pocoSource?: string;
   // Optional output POCO. When provided the LLM is told a `Result` class is
   // in scope and is expected to return `IEnumerable<Result>` directly.
@@ -53,6 +57,7 @@ export async function translate(
   options: TranslateOptions
 ): Promise<TranslateResult> {
   const systemPrompt = buildTranslatorSystemPrompt({
+    language: options.language,
     style: options.style,
     examples: options.examples,
     pocoSource: options.pocoSource,
