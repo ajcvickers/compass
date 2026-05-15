@@ -8,6 +8,8 @@ import type { TrackFunction } from '@mongodb-js/compass-telemetry';
 import type { TranslatorClient } from '@mongodb-js/compass-export-codegen';
 import type { DotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator/renderer';
 import { createDotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator/renderer';
+import type { PythonValidatorClient } from '@mongodb-js/compass-python-validator/renderer';
+import { createPythonValidatorClient } from '@mongodb-js/compass-python-validator/renderer';
 import { openWizard, wizardReducer } from '../modules/wizard';
 import { createAtlasTranslatorClient } from '../services/translator-client';
 
@@ -36,6 +38,7 @@ export interface WizardThunkServices {
   // Undefined in non-Electron contexts (e.g. compass-web); the thunk reports
   // a synthesised "validator unavailable" diagnostic in that case.
   dotnetValidatorClient: DotnetValidatorClient | undefined;
+  pythonValidatorClient: PythonValidatorClient | undefined;
   track: TrackFunction;
   namespace: string;
 }
@@ -62,6 +65,7 @@ export function activatePlugin(
   const services: WizardThunkServices = {
     translatorClient: createAtlasTranslatorClient({ atlasService }),
     dotnetValidatorClient: createDotnetValidatorClient(),
+    pythonValidatorClient: createPythonValidatorClient(),
     track,
     namespace,
   };

@@ -41,9 +41,10 @@ describe('StepLanguage', function () {
   it('renders the supported and placeholder options', function () {
     renderStep();
     expect(screen.getByText('C# / .NET')).to.exist;
-    expect(screen.getByText('Java')).to.exist;
     expect(screen.getByText('Python')).to.exist;
-    expect(screen.getAllByText('Coming soon').length).to.equal(2);
+    expect(screen.getByText('Java')).to.exist;
+    // Only Java remains as a placeholder; C# and Python are real targets.
+    expect(screen.getAllByText('Coming soon').length).to.equal(1);
   });
 
   it('clicking a placeholder option does not change the selected language', function () {

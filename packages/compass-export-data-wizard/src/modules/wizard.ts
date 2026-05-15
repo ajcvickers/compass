@@ -1,5 +1,8 @@
 import type { Action, Reducer } from 'redux';
-import type { CSharpStyle } from '@mongodb-js/compass-export-codegen';
+import type {
+  CSharpStyle,
+  PythonStyle,
+} from '@mongodb-js/compass-export-codegen';
 
 // The wizard advances through these steps in order. The shell uses this
 // list to wire `Next`/`Back` navigation and to render the active step's
@@ -13,13 +16,17 @@ export const WIZARD_STEPS = [
 ] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
-export type WizardLanguage = 'csharp';
+export type WizardLanguage = 'csharp' | 'python';
 
 export interface WizardOptions {
-  // C# generation style. Subsequent steps will refine this. Stored on state
-  // even before the user picks so the type is stable.
-  style: CSharpStyle;
+  // Generation style. C# offers bson/builders/linq; Python offers dict.
+  // Stored on state even before the user picks so the type is stable. The
+  // step-options screen swaps the available choices based on the selected
+  // language.
+  style: WizardStyle;
 }
+
+export type WizardStyle = CSharpStyle | PythonStyle;
 
 // Per-attempt snapshot the wizard surfaces to the user while the orchestrator
 // drives translate → compile → repair.
@@ -149,7 +156,7 @@ export interface SelectLanguageAction {
 
 export interface SetStyleAction {
   type: typeof SET_STYLE;
-  style: CSharpStyle;
+  style: WizardStyle;
 }
 
 export interface SetPocoSourceAction {
@@ -266,7 +273,7 @@ export function selectLanguage(language: WizardLanguage): SelectLanguageAction {
   return { type: SELECT_LANGUAGE, language };
 }
 
-export function setStyle(style: CSharpStyle): SetStyleAction {
+export function setStyle(style: WizardStyle): SetStyleAction {
   return { type: SET_STYLE, style };
 }
 
@@ -341,6 +348,13 @@ function stepIndex(step: WizardStep): number {
   return WIZARD_STEPS.indexOf(step);
 }
 
+// First-style-listed for the given language. The options screen uses the
+// same lookup to default the selection when the user hasn't picked a style
+// yet, so the language → default-style mapping lives in one place.
+export function defaultStyleFor(language: WizardLanguage): WizardStyle {
+  return language === 'python' ? 'dict' : 'bson';
+}
+
 function isAction<A extends WizardAction>(
   action: Action,
   type: A['type']
@@ -377,7 +391,15 @@ export const wizardReducer: Reducer<WizardState, Action> = (
     return { ...state, step: prev };
   }
   if (isAction<SelectLanguageAction>(action, SELECT_LANGUAGE)) {
-    return { ...state, language: action.language };
+    // The default style is language-specific. Switching language resets
+    // the style to that language's first option so we never end up in a
+    // (python, bson) combination that no step recognises.
+    const defaultStyle: WizardStyle = defaultStyleFor(action.language);
+    return {
+      ...state,
+      language: action.language,
+      options: { ...state.options, style: defaultStyle },
+    };
   }
   if (isAction<SetStyleAction>(action, SET_STYLE)) {
     return { ...state, options: { ...state.options, style: action.style } };

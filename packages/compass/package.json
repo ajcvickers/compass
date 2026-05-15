@@ -204,6 +204,7 @@
     "@mongodb-js/compass-components": "^1.66.1",
     "@mongodb-js/compass-connection-import-export": "^0.98.1",
     "@mongodb-js/compass-dotnet-validator": "^0.1.0",
+    "@mongodb-js/compass-python-validator": "^0.1.0",
     "@mongodb-js/compass-connections": "^1.102.1",
     "@mongodb-js/compass-crud": "^13.104.1",
     "@mongodb-js/compass-data-modeling": "^1.53.1",

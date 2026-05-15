@@ -11,6 +11,7 @@ import type {
   TranslatorClient,
 } from '@mongodb-js/compass-export-codegen';
 import type { DotnetValidatorClient } from '@mongodb-js/compass-dotnet-validator/renderer';
+import type { PythonValidatorClient } from '@mongodb-js/compass-python-validator/renderer';
 import {
   appendProgress,
   generationFailure,
@@ -37,11 +38,14 @@ import type { WizardThunkAction } from '../stores/wizard-store';
 export function runCodegenThunk(): WizardThunkAction<Promise<void>> {
   return async (dispatch, getState, services) => {
     const state = getState();
-    if (state.language !== 'csharp') {
+    if (state.language === null) {
       return;
     }
 
-    const compile = makeCompiler(services.dotnetValidatorClient);
+    const compile =
+      state.language === 'python'
+        ? makePythonCompiler(services.pythonValidatorClient)
+        : makeDotnetCompiler(services.dotnetValidatorClient);
 
     dispatch(startGeneration());
 
@@ -51,11 +55,12 @@ export function runCodegenThunk(): WizardThunkAction<Promise<void>> {
         // For the moment we treat the raw MQL as already-normalised JSON;
         // step 5.x can fold in a parser to canonicalise it.
         normalizedPipelineJson: state.inputMql,
+        language: state.language,
         style: state.options.style,
         pocoSource: state.pocoSource,
         // Empty string when the inferrer decided the pipeline preserves shape
-        // (or for BSON style, where it's never run). runCodegen treats that
-        // as "no Result POCO available" and falls back to BsonDocument.
+        // (or for BSON / Python dict style, where it's never run). runCodegen
+        // treats that as "no Result POCO available".
         outputPocoSource: state.outputPocoSource || undefined,
         primary: {
           client: services.translatorClient,
@@ -121,7 +126,7 @@ export function runCodegenThunk(): WizardThunkAction<Promise<void>> {
       services.track(
         'Export Data Wizard Generated',
         {
-          language: 'csharp',
+          language: state.language,
           style: state.options.style,
           source: result.source,
           success: result.success,
@@ -136,7 +141,7 @@ export function runCodegenThunk(): WizardThunkAction<Promise<void>> {
       services.track(
         'Export Data Wizard Generated',
         {
-          language: 'csharp',
+          language: state.language ?? 'csharp',
           style: state.options.style,
           source: 'llm',
           success: false,
@@ -147,7 +152,7 @@ export function runCodegenThunk(): WizardThunkAction<Promise<void>> {
   };
 }
 
-function makeCompiler(
+function makeDotnetCompiler(
   client: WizardServices['dotnetValidatorClient']
 ): Compiler {
   return async (csharp, options): Promise<CompileOutcome> => {
@@ -173,6 +178,40 @@ function makeCompiler(
   };
 }
 
+function makePythonCompiler(
+  client: WizardServices['pythonValidatorClient']
+): Compiler {
+  return async (source, options): Promise<CompileOutcome> => {
+    if (!client) {
+      return {
+        success: false,
+        diagnostics: [
+          {
+            severity: 'error',
+            code: 'COMPASS101',
+            message:
+              'The Python validator is unavailable in this build. The Export Data Wizard requires the Compass desktop app.',
+          },
+        ],
+      };
+    }
+    const result = await client.validatePython({
+      signal: options?.signal,
+      source,
+    });
+    // mypy emits a `note` severity that the repair-loop's RepairDiagnostic
+    // doesn't model. Notes are context attached to errors, not standalone
+    // problems — collapse them to `info` at the boundary.
+    return {
+      success: result.success,
+      diagnostics: result.diagnostics.map((d) => ({
+        ...d,
+        severity: d.severity === 'note' ? 'info' : d.severity,
+      })),
+    };
+  };
+}
+
 function summariseFailure(result: RunCodegenResult): string {
   const first = result.diagnostics[0];
   if (!first) return 'Generation failed without diagnostics.';
@@ -185,6 +224,7 @@ function summariseFailure(result: RunCodegenResult): string {
 type WizardServices = {
   translatorClient: TranslatorClient;
   dotnetValidatorClient: DotnetValidatorClient | undefined;
+  pythonValidatorClient: PythonValidatorClient | undefined;
 };
 
 // Step-machine action wrapper. Two transitions trigger side effects:
@@ -222,7 +262,10 @@ export function nextStepFromCurrent(): WizardThunkAction<void> {
 export function inferPocoThunk(): WizardThunkAction<Promise<void>> {
   return async (dispatch, getState, services) => {
     const state = getState();
+    // BSON (C#) and dict (Python) styles work in raw BsonDocument / dict
+    // space and never reference Doc, so input-POCO inference is a no-op.
     if (state.options.style === 'bson') return;
+    if (state.options.style === 'dict') return;
 
     // The user already typed their own POCO — don't overwrite. We still kick
     // off output-POCO inference against whatever they typed, since the
@@ -264,6 +307,7 @@ export function inferOutputPocoThunk(
   return async (dispatch, getState, services) => {
     const state = getState();
     if (state.options.style === 'bson') return;
+    if (state.options.style === 'dict') return;
 
     dispatch(outputPocoInferenceStarted());
     try {

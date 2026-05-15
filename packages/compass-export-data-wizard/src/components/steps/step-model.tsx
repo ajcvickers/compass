@@ -8,11 +8,11 @@ import {
   css,
   spacing,
 } from '@mongodb-js/compass-components';
-import type { CSharpStyle } from '@mongodb-js/compass-export-codegen';
 import {
   setPocoSource,
   type PocoInferenceState,
   type WizardState,
+  type WizardStyle,
 } from '../../modules/wizard';
 
 const editorStyles = css({
@@ -36,7 +36,7 @@ const loadingStyles = css({
 });
 
 interface StepModelProps {
-  style: CSharpStyle;
+  style: WizardStyle;
   pocoSource: string;
   pocoInference: PocoInferenceState;
   onChange: (value: string) => void;
@@ -48,12 +48,13 @@ export function UnconnectedStepModel({
   pocoInference,
   onChange,
 }: StepModelProps) {
-  if (style === 'bson') {
+  if (style === 'bson' || style === 'dict') {
     return (
       <div data-testid="wizard-step-model">
         <Banner className={bannerStyles} variant="info">
-          The BSON style works on raw documents and doesn&apos;t need a POCO.
-          Click Next to generate code.
+          {style === 'bson'
+            ? 'The BSON style works on raw documents and doesn’t need a POCO. Click Next to generate code.'
+            : 'The pymongo dict style works on raw documents and doesn’t need a typed model. Click Next to generate code.'}
         </Banner>
       </div>
     );

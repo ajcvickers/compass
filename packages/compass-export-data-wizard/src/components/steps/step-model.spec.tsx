@@ -39,7 +39,16 @@ describe('StepModel', function () {
     renderStep((store) => {
       store.dispatch(setStyle('bson'));
     });
-    expect(screen.getByText(/doesn't need a POCO/i)).to.exist;
+    // Note the curly apostrophe in the user-facing copy.
+    expect(screen.getByText(/doesn[’']t need a POCO/i)).to.exist;
+    expect(screen.queryByTestId('wizard-poco-editor')).to.equal(null);
+  });
+
+  it('shows a "not needed" banner for the Python dict style', function () {
+    renderStep((store) => {
+      store.dispatch(setStyle('dict'));
+    });
+    expect(screen.getByText(/doesn[’']t need a typed model/i)).to.exist;
     expect(screen.queryByTestId('wizard-poco-editor')).to.equal(null);
   });
 

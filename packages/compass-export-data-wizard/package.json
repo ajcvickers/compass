@@ -53,6 +53,7 @@
     "@mongodb-js/compass-components": "^1.66.1",
     "@mongodb-js/compass-dotnet-validator": "^0.1.0",
     "@mongodb-js/compass-export-codegen": "^0.1.0",
+    "@mongodb-js/compass-python-validator": "^0.1.0",
     "@mongodb-js/compass-telemetry": "^1.29.1",
     "ai": "^6.0.3",
     "zod": "^3.25.76",

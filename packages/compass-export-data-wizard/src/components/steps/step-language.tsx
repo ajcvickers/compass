@@ -19,8 +19,8 @@ interface LanguageOption {
   language?: WizardLanguage;
 }
 
-// The wizard ships with C# only — the other entries are placeholder slots so
-// the layout doesn't have to change when we add a second language.
+// C# and Python ship today. Java is a placeholder slot so the layout
+// doesn't have to change when we add a third language.
 const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
   {
     value: 'csharp',
@@ -29,13 +29,14 @@ const LANGUAGE_OPTIONS: readonly LanguageOption[] = [
     language: 'csharp',
   },
   {
-    value: 'placeholder-java',
-    label: 'Java',
-    description: 'Coming soon',
+    value: 'python',
+    label: 'Python',
+    description: 'pymongo 4.x',
+    language: 'python',
   },
   {
-    value: 'placeholder-python',
-    label: 'Python',
+    value: 'placeholder-java',
+    label: 'Java',
     description: 'Coming soon',
   },
 ];
