@@ -26,7 +26,9 @@ export interface RunGeneratedPythonResult {
   rawOutput: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 60_000;
+// Matches dotnet-runner's default. Some mflix pipelines (the $facet over
+// $lookup-of-comments fixture in particular) take ~2 minutes to run.
+const DEFAULT_TIMEOUT_MS = 240_000;
 const RESULT_PREFIX = 'COMPASS_RESULT:';
 
 // Mirror of dotnet-runner for Python. Writes the generated `query.py`

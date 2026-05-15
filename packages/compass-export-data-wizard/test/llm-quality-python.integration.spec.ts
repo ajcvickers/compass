@@ -135,8 +135,10 @@ const MONGO_COLLECTION = process.env.LLM_TEST_MONGODB_COLLECTION ?? 'movies';
               // eslint-disable-next-line no-invalid-this
               this.skip();
             }
+            // The Python runner default is 240s. Give the test wrapper
+            // headroom above that so we never trip mocha first.
             // eslint-disable-next-line no-invalid-this
-            this.timeout(240_000);
+            this.timeout(300_000);
 
             const [expected, actual] = await Promise.all([
               runMqlBaseline({
