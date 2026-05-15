@@ -39,12 +39,16 @@ export function compareCanonicalEjson(
   return { ok: true };
 }
 
-// Parse → recursively sort keys → re-stringify. The mongodb driver and the
-// .NET driver both round-trip BSON via canonical EJSON without loss; the
-// remaining differences are key order and trivial whitespace.
+// Parse → recursively sort keys → re-stringify in RELAXED mode. The
+// mongodb driver and the .NET driver round-trip BSON via canonical
+// extended JSON without semantic loss, but the wire type for integers
+// can differ: the Node driver's `$count` stage returns int32 while
+// MongoDB.Driver's LongCount() returns int64. Relaxed EJSON collapses
+// both to plain JSON numbers, so semantically-equal integers compare
+// equal regardless of their on-wire size.
 function normalize(ejson: string): string {
   const parsed = EJSON.parse(ejson, { relaxed: false });
-  return JSON.stringify(sortKeys(parsed));
+  return EJSON.stringify(sortKeys(parsed), { relaxed: true });
 }
 
 function sortKeys(value: unknown): unknown {
@@ -52,6 +56,13 @@ function sortKeys(value: unknown): unknown {
     return value.map(sortKeys);
   }
   if (value !== null && typeof value === 'object') {
+    // BSON value types (ObjectId, Long, Decimal128, Binary, Date...) are
+    // marked with a `_bsontype` tag by the driver. They're scalars from
+    // the comparator's perspective — recursing into them would shred
+    // their internal layout and break EJSON.stringify.
+    if ('_bsontype' in value) {
+      return value;
+    }
     const sorted: Record<string, unknown> = {};
     for (const key of Object.keys(value as Record<string, unknown>).sort()) {
       sorted[key] = sortKeys((value as Record<string, unknown>)[key]);
